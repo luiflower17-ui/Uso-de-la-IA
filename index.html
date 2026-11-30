@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Eco-Prompt MX | viabilidad energética, financiera y social de servicios de ia</title>
+  <title>Eco-Prompt MX | red neuronal, proyección edo y resultados (n = 31)</title>
 
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -15,12 +15,12 @@
 
   <div class="app-layout">
 
-    <!-- Barra lateral: configuración NoSQL y visor de colecciones -->
+    <!-- Panel lateral: estado del modelo neuronal mlp y referencia del proyecto -->
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-header">
         <div class="brand-badge">
-          <i class="fas fa-database"></i>
-          <span>unrc_ia_sostenible</span>
+          <i class="fas fa-network-wired"></i>
+          <span>mlp · eco-prompt mx</span>
         </div>
         <button id="toggle-sidebar-mobile" class="icon-btn mobile-only" aria-label="cerrar panel">
           <i class="fas fa-times"></i>
@@ -28,47 +28,29 @@
       </div>
 
       <div class="sidebar-section">
-        <label class="sidebar-label" for="mongo-uri">
-          <i class="fas fa-plug"></i> conexión mongodb atlas (referencia)
-        </label>
-        <div class="uri-input-group">
-          <input type="text" id="mongo-uri" value="mongodb+srv://cluster.mongodb.net/unrc_ia_sostenible" placeholder="mongodb+srv://..." />
-          <button id="btn-sync-db" title="sincronizar estado local"><i class="fas fa-sync-alt"></i></button>
+        <span class="sidebar-label"><i class="fas fa-microchip"></i> arquitectura de la red neuronal</span>
+        <div class="nn-arch-box">
+          <div><span>entrada:</span> <strong>8 features (scaler)</strong></div>
+          <div><span>capas ocultas:</span> <strong>dense(16, relu) + dropout(0.2) + dense(8, relu)</strong></div>
+          <div><span>salida:</span> <strong>softmax(3 clases) + cabeza de cálculo</strong></div>
+          <div><span>precisión test ref.:</span> <strong id="nn-acc-label">94.44% (360 muestras)</strong></div>
         </div>
-        <div class="db-status-row">
-          <span class="status-dot" id="db-status-dot"></span>
-          <span id="db-status-text">esquema json activo (6 colecciones)</span>
-        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <button id="btn-train-nn" class="btn-secondary small full-width">
+          <i class="fas fa-play-circle"></i> reentrenar red mlp en navegador
+        </button>
+        <div class="nn-log-box" id="nn-training-log">red inicializada y lista para inferencia neuronal directa.</div>
       </div>
 
       <div class="sidebar-section flex-grow">
-        <div class="visor-header">
-          <span class="sidebar-label"><i class="fas fa-code"></i> visor de colecciones</span>
-          <select id="collection-selector" aria-label="seleccionar colección">
-            <option value="resumen">resumen general (6 colecciones)</option>
-            <option value="corpus_prompts">corpus_prompts</option>
-            <option value="encuestas_respondidas">encuestas_respondidas</option>
-            <option value="estructura_promts">estructura_promts</option>
-            <option value="modelos_ia">modelos_ia</option>
-            <option value="participantes">participantes</option>
-            <option value="simulaciones_edo">simulaciones_edo</option>
-          </select>
-        </div>
-
-        <div class="json-viewer" id="json-viewer" tabindex="0"></div>
-
-        <div class="sidebar-actions">
-          <button id="btn-export-json" class="btn-secondary small">
-            <i class="fas fa-download"></i> exportar json
-          </button>
-          <button id="btn-reset-db" class="btn-secondary small danger">
-            <i class="fas fa-undo"></i> reiniciar
-          </button>
-        </div>
+        <span class="sidebar-label"><i class="fas fa-poll"></i> última inferencia neuronal (json)</span>
+        <div class="json-viewer" id="nn-json-viewer" tabindex="0"></div>
       </div>
 
       <div class="sidebar-footer">
-        <p><i class="fas fa-shield-alt"></i> registros anonimizados mediante sha-256. Muestra exploratoria n = 31 (5 al 25 de octubre de 2026). Estimaciones de referencia basadas en rangos autodeclarados.</p>
+        <p><i class="fas fa-shield-alt"></i> muestra exploratoria n = 31 (5 al 25 de octubre de 2026), unrc magdalena contreras. Estimaciones energéticas sin componente hídrico.</p>
       </div>
     </aside>
 
@@ -99,10 +81,10 @@
         </div>
       </header>
 
-      <!-- Navegación por pestañas -->
+      <!-- Navegación principal + pestaña desplegable "aporta nuestro proyecto" -->
       <nav class="tabs-nav" role="tablist">
         <button class="tab-btn active" data-tab="tab-evaluador" role="tab" aria-selected="true">
-          <i class="fas fa-brain"></i> 1. evaluador y calculadora eco-prompt mx
+          <i class="fas fa-brain"></i> 1. evaluador y calculadora neuronal
         </button>
         <button class="tab-btn" data-tab="tab-edo" role="tab" aria-selected="false">
           <i class="fas fa-chart-line"></i> 2. proyección colectiva edo
@@ -110,13 +92,32 @@
         <button class="tab-btn" data-tab="tab-graficas" role="tab" aria-selected="false">
           <i class="fas fa-chart-bar"></i> 3. gráficas y resultados (n = 31)
         </button>
-        <button class="tab-btn" data-tab="tab-anexos" role="tab" aria-selected="false">
-          <i class="fas fa-folder-open"></i> 4. anexos y taller
-        </button>
+
+        <!-- Pestaña desplegable: aporta nuestro proyecto -->
+        <div class="dropdown-tab" id="dropdown-aporta">
+          <button type="button" class="tab-btn dropdown-trigger" id="btn-aporta-dropdown" aria-expanded="false" aria-haspopup="true">
+            <i class="fas fa-poll-h"></i> aporta nuestro proyecto <i class="fas fa-chevron-down caret-icon"></i>
+          </button>
+          <div class="dropdown-menu" id="aporta-dropdown-menu" role="menu">
+            <div class="dropdown-menu-header">
+              <strong>encuesta previa del proyecto</strong>
+              <span>nutre la investigación con nuevos registros</span>
+            </div>
+            <p class="dropdown-menu-desc">
+              responde el cuestionario diagnóstico para ampliar el análisis de hábitos, verificación crítica y uso de ia en comunidad universitaria.
+            </p>
+            <a href="https://docs.google.com/forms/d/e/1FAIpQLScXa9w6RzDA094m9EmeDCRkhS5Wbkre5l8bUU6Xnac0TSfx-w/viewform"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="dropdown-cta-btn">
+              <i class="fas fa-external-link-alt"></i> llenar encuesta previa (google forms)
+            </a>
+          </div>
+        </div>
       </nav>
 
       <!-- ============================================================== -->
-      <!-- PESTAÑA 1: EVALUADOR NEURONAL + CALCULADORA ECO-PROMPT MX      -->
+      <!-- PESTAÑA 1: EVALUADOR Y CALCULADORA 100% BAJO RED NEURONAL MLP -->
       <!-- ============================================================== -->
       <section id="tab-evaluador" class="tab-content active">
         <div class="two-col-grid">
@@ -124,22 +125,22 @@
           <!-- Columna izquierda: Parámetros de consulta y prompt -->
           <div class="card">
             <div class="card-header">
-              <h2><i class="fas fa-sliders-h"></i> parámetros de consulta y prompt</h2>
-              <span class="badge">marco peem + mlp</span>
+              <h2><i class="fas fa-sliders-h"></i> entrada neuronal y parámetros de cálculo</h2>
+              <span class="badge">inferencia mlp activa</span>
             </div>
 
-            <!-- Selector 1: Perfil de usuario de la encuesta -->
+            <!-- Selector de perfil de usuario de la encuesta -->
             <div class="form-group">
               <label for="user-profile-select">perfil de usuario de la encuesta (n = 31)</label>
               <select id="user-profile-select">
-                <option value="deficiente">usuario con uso deficiente (4 a 6+ reintentos, sin capacitación, prompt vago)</option>
+                <option value="deficiente">usuario con uso deficiente (4 a 6+ reintentos, sin capacitación, prompt ambiguo)</option>
                 <option value="decente" selected>usuario con uso decente / intermedio (2 a 3 reintentos, verificación parcial)</option>
                 <option value="eficiente">usuario con uso eficiente (0 a 1 reintento, prompt estructurado y verificado)</option>
               </select>
               <p class="helper-caption" id="profile-summary-text">perfil intermedio: 3 a 4 días/semana, 5 a 15 mensajes/día, promedio de 2 reintentos por consulta.</p>
             </div>
 
-            <!-- Selector 2: Modelo de IA -->
+            <!-- Selector de modelo de IA -->
             <div class="form-group">
               <label for="model-select">modelo de ia y escenario energético</label>
               <select id="model-select">
@@ -152,15 +153,15 @@
             <!-- Coeficientes técnicos (sin rastro de agua) -->
             <div class="coef-box">
               <div class="coef-item">
-                <span class="coef-label">electricidad por consulta</span>
+                <span class="coef-label">electricidad base</span>
                 <strong id="coef-wh">0.34 wh</strong>
               </div>
               <div class="coef-item">
-                <span class="coef-label">factor de emisión eléctrica</span>
+                <span class="coef-label">factor emisión méxico</span>
                 <strong>0.438 kg co₂e / kwh</strong>
               </div>
               <div class="coef-item">
-                <span class="coef-label">tarifa eléctrica de referencia</span>
+                <span class="coef-label">tarifa eléctrica ref.</span>
                 <strong>$3.80 mxn / kwh</strong>
               </div>
             </div>
@@ -190,99 +191,113 @@
                 <label for="prompt-input">redacta o pega tu instrucción (prompt)</label>
                 <button type="button" id="btn-load-profile-prompt" class="link-btn">cargar ejemplo del perfil</button>
               </div>
-              <textarea id="prompt-input" rows="5" placeholder="escribe aquí tu prompt para analizar sus 6 elementos estructurales..."></textarea>
+              <textarea id="prompt-input" rows="5" placeholder="escribe aquí tu prompt para procesarlo con la red neuronal..."></textarea>
               <div class="textarea-meta">
                 <span id="word-count">0 palabras · ~0 tokens</span>
-                <span id="detected-count">0 / 6 elementos estructurales</span>
+                <span id="nn-confidence-text">confianza softmax: —</span>
               </div>
             </div>
 
-            <div class="checkbox-row">
-              <input type="checkbox" id="chk-save-db" checked />
-              <label for="chk-save-db">guardar evaluación en <code>corpus_prompts</code> (unrc_ia_sostenible)</label>
-            </div>
-
             <button id="btn-evaluate" class="btn-primary full-width">
-              <i class="fas fa-bolt"></i> evaluar estructura y calcular huella
+              <i class="fas fa-bolt"></i> ejecutar inferencia neuronal y calculadora
             </button>
           </div>
 
-          <!-- Columna derecha: Diagnóstico estructural con tooltips interactivos -->
+          <!-- Columna derecha: Salida de la red neuronal + tooltips -->
           <div class="card">
             <div class="card-header">
-              <h2><i class="fas fa-microchip"></i> diagnóstico estructural y huella estimada</h2>
+              <h2><i class="fas fa-microchip"></i> salida de la red neuronal y huella estimada</h2>
               <span class="quality-pill pending" id="quality-badge">sin evaluar</span>
             </div>
 
-            <p class="hint-bar"><i class="fas fa-mouse-pointer"></i> pasa el cursor sobre cada elemento para ver ejemplos prácticos de redacción:</p>
+            <!-- Distribución de probabilidades softmax -->
+            <div class="softmax-panel" id="softmax-panel">
+              <div class="prob-row">
+                <span>deficiente (clase 0)</span>
+                <div class="prob-bar-track"><div class="prob-bar-fill p0" id="prob-bar-0" style="width: 0%"></div></div>
+                <strong id="prob-val-0">0.0%</strong>
+              </div>
+              <div class="prob-row">
+                <span>intermedio (clase 1)</span>
+                <div class="prob-bar-track"><div class="prob-bar-fill p1" id="prob-bar-1" style="width: 0%"></div></div>
+                <strong id="prob-val-1">0.0%</strong>
+              </div>
+              <div class="prob-row">
+                <span>bueno (clase 2)</span>
+                <div class="prob-bar-track"><div class="prob-bar-fill p2" id="prob-bar-2" style="width: 0%"></div></div>
+                <strong id="prob-val-2">0.0%</strong>
+              </div>
+            </div>
 
-            <!-- Checklist interactivo con tooltips ricos -->
+            <p class="hint-bar"><i class="fas fa-mouse-pointer"></i> pasa el cursor sobre cada rasgo de entrada para ver ejemplos de redacción:</p>
+
+            <!-- Rasgos de entrada con tooltips interactivos -->
             <div class="elements-grid" id="elements-checklist">
-              <div class="element-chip missing has-tooltip" data-el="verbo" tabindex="0">
+              <div class="element-chip missing has-tooltip" data-el="verbo_accion" tabindex="0">
                 <i class="fas fa-circle"></i>
-                <span>1. verbo de acción</span>
+                <span>verbo de acción</span>
                 <div class="tooltip-card">
-                  <strong>verbo de acción claro</strong>
-                  <p>define exactamente la tarea cognitiva que debe ejecutar el modelo.</p>
-                  <span class="tooltip-examples">ejemplos: "realizar", "analizar", "comparar", "redactar", "calcular", "resumir".</span>
+                  <strong>verbo de acción</strong>
+                  <p>define la acción principal solicitada al modelo.</p>
+                  <span class="tooltip-examples">ejemplos: "realizar", "analiza", "resume", "compara", "explica", "calcula".</span>
                 </div>
               </div>
 
               <div class="element-chip missing has-tooltip" data-el="rol" tabindex="0">
                 <i class="fas fa-circle"></i>
-                <span>2. rol o profesión</span>
+                <span>rol o profesión</span>
                 <div class="tooltip-card">
-                  <strong>rol o perfil experto</strong>
-                  <p>orienta el vocabulario, rigor técnico y enfoque de la respuesta.</p>
-                  <span class="tooltip-examples">ejemplos: "actúa como docente universitario de ciencia de datos", "como analista financiero".</span>
+                  <strong>rol o profesión</strong>
+                  <p>establece el perfil o especialidad desde donde responde.</p>
+                  <span class="tooltip-examples">ejemplos: "actúa como profesor", "como analista", "consultor", "ingeniero".</span>
                 </div>
               </div>
 
               <div class="element-chip missing has-tooltip" data-el="contexto" tabindex="0">
                 <i class="fas fa-circle"></i>
-                <span>3. contexto</span>
+                <span>contexto</span>
                 <div class="tooltip-card">
-                  <strong>contexto situacional o académico</strong>
-                  <p>acota el entorno del problema para evitar respuestas genéricas.</p>
-                  <span class="tooltip-examples">ejemplos: "para estudiantes de 4° semestre en cdmx", "en un proyecto prototípico universitario".</span>
+                  <strong>contexto</strong>
+                  <p>ubica el problema en un entorno académico, laboral o social.</p>
+                  <span class="tooltip-examples">ejemplos: "para una clase", "en el contexto de estudiantes", "proyecto", "universidad".</span>
                 </div>
               </div>
 
               <div class="element-chip missing has-tooltip" data-el="objetivo" tabindex="0">
                 <i class="fas fa-circle"></i>
-                <span>4. objetivo</span>
+                <span>objetivo</span>
                 <div class="tooltip-card">
-                  <strong>objetivo o propósito esperado</strong>
-                  <p>indica para qué se utilizará la información generada.</p>
-                  <span class="tooltip-examples">ejemplos: "con el objetivo de detectar alucinaciones", "para evaluar viabilidad energética".</span>
+                  <strong>objetivo</strong>
+                  <p>precisa la meta o finalidad de la respuesta esperada.</p>
+                  <span class="tooltip-examples">ejemplos: "con el objetivo de", "para identificar", "evaluar", "resolver".</span>
                 </div>
               </div>
 
               <div class="element-chip missing has-tooltip" data-el="restricciones" tabindex="0">
                 <i class="fas fa-circle"></i>
-                <span>5. restricciones</span>
+                <span>restricciones</span>
                 <div class="tooltip-card">
-                  <strong>restricciones y límites</strong>
-                  <p>reduce tokens innecesarios y frena datos inventados.</p>
-                  <span class="tooltip-examples">ejemplos: "en máximo 200 palabras", "sin inventar citas", "solo con fuentes verificables".</span>
+                  <strong>restricciones</strong>
+                  <p>acota extensión, rigor y trazabilidad de fuentes.</p>
+                  <span class="tooltip-examples">ejemplos: "máximo 150 palabras", "cita fuentes", "no inventes", "paso a paso".</span>
                 </div>
               </div>
 
               <div class="element-chip missing has-tooltip" data-el="formato" tabindex="0">
                 <i class="fas fa-circle"></i>
-                <span>6. formato de respuesta</span>
+                <span>formato de respuesta</span>
                 <div class="tooltip-card">
-                  <strong>estructura de salida</strong>
-                  <p>ordena la entrega para facilitar su lectura y verificación.</p>
-                  <span class="tooltip-examples">ejemplos: "en una tabla comparativa", "lista con viñetas", "paso a paso", "esquema json".</span>
+                  <strong>formato de respuesta</strong>
+                  <p>indica cómo estructurar la salida generada.</p>
+                  <span class="tooltip-examples">ejemplos: "tabla", "lista", "viñetas", "esquema", "código python".</span>
                 </div>
               </div>
             </div>
 
-            <!-- Tarjetas KPI -->
+            <!-- Tarjetas KPI calculadas desde la salida de la red neuronal -->
             <div class="kpi-grid">
               <div class="kpi-card">
-                <span class="kpi-title">reintentos estimados</span>
+                <span class="kpi-title">reintentos (salida mlp)</span>
                 <div class="kpi-value" id="kpi-retries">—</div>
                 <span class="kpi-sub" id="kpi-total-queries">consultas efectivas / sem: —</span>
               </div>
@@ -303,34 +318,21 @@
               </div>
             </div>
 
-            <!-- Comparativa instantánea antes vs después -->
-            <div class="comparison-strip" id="comparison-strip" style="display: none;">
-              <div>
-                <span class="comp-label">impacto anual actual</span>
-                <strong id="comp-current">—</strong>
-              </div>
-              <i class="fas fa-arrow-right"></i>
-              <div>
-                <span class="comp-label">impacto anual optimizado (0 reintentos)</span>
-                <strong class="text-guinda-light" id="comp-optimized">—</strong>
-              </div>
-            </div>
-
             <div class="recommendations-box">
-              <h3><i class="fas fa-lightbulb"></i> recomendaciones de mejora</h3>
+              <h3><i class="fas fa-lightbulb"></i> diagnóstico neuronal y sugerencias</h3>
               <ul id="recommendations-list">
-                <li>selecciona un perfil o escribe un prompt y presiona <strong>evaluar estructura y calcular huella</strong>.</li>
+                <li>ejecuta la inferencia neuronal para ver el diagnóstico y la estimación energética.</li>
               </ul>
             </div>
 
             <div class="optimized-box" id="optimized-box" style="display: none;">
               <div class="optimized-header">
-                <h3><i class="fas fa-magic"></i> versión optimizada sugerida (6 / 6 elementos)</h3>
-                <span class="saving-badge" id="saving-badge">ahorro estimado: 0%</span>
+                <h3><i class="fas fa-magic"></i> prompt estructurado sugerido</h3>
+                <span class="saving-badge" id="saving-badge">reducción esperada: 0%</span>
               </div>
               <pre id="optimized-prompt-text"></pre>
               <button id="btn-apply-optimized" class="btn-accent">
-                <i class="fas fa-check-double"></i> aplicar versión optimizada y reevaluar
+                <i class="fas fa-check-double"></i> probar prompt sugerido en la red neuronal
               </button>
             </div>
           </div>
@@ -353,7 +355,7 @@
               <div class="eq-card">
                 <span class="eq-title">crecimiento logístico de usuarios activos u(t)</span>
                 <div class="eq-math">du / dt = r · u(t) · (1 − u(t) / k)</div>
-                <p>capacidad de carga <strong>k = 1,800</strong> estudiantes y condición inicial <strong>u(0) = 450</strong>.</p>
+                <p>capacidad máxima <strong>k = 1,800</strong> estudiantes y población inicial <strong>u(0) = 450</strong>.</p>
               </div>
               <div class="eq-card">
                 <span class="eq-title">acumulación de emisiones de carbono c(t)</span>
@@ -392,9 +394,6 @@
                 <button id="btn-run-edo" class="btn-primary">
                   <i class="fas fa-play"></i> simular escenarios
                 </button>
-                <button id="btn-save-edo" class="btn-secondary">
-                  <i class="fas fa-save"></i> guardar en simulaciones_edo
-                </button>
               </div>
             </div>
           </div>
@@ -417,14 +416,14 @@
 
         <div class="card">
           <div class="card-header">
-            <h3>tabla comparativa de resultados acumulados (hitos 12, 24 y 36 meses)</h3>
-            <span class="saving-badge" id="edo-reduction-badge">ahorro esc-1 vs esc-3: -86.0%</span>
+            <h3>tabla comparativa de resultados acumulados</h3>
+            <span class="saving-badge" id="edo-reduction-badge">reducción esc-1 vs esc-3: -86.0%</span>
           </div>
           <div class="table-responsive">
             <table class="data-table" id="edo-results-table">
               <thead>
                 <tr>
-                  <th>escenario de riesgo colectivo</th>
+                  <th>escenario</th>
                   <th>horizonte</th>
                   <th>usuarios activos u(t)</th>
                   <th>emisiones acumuladas (kg co₂e)</th>
@@ -446,60 +445,42 @@
         <div class="section-intro-banner mb-20">
           <div>
             <h2>visualización de resultados empíricos y modelado neuronal</h2>
-            <p>gráficas elaboradas a partir de la muestra exploratoria (n = 31) en la unrc sede magdalena contreras y el prototipo computacional, con citas al pie en formato apa 7.</p>
+            <p>gráficas elaboradas a partir de la encuesta (n = 31) en la unrc sede magdalena contreras y el prototipo computacional, con citas al pie en formato apa 7.</p>
           </div>
-          <span class="guinda-pill">paleta institucional guinda</span>
+          <span class="guinda-pill">paleta guinda · apa 7</span>
         </div>
 
         <!-- FIGURA 1: Perfil de la muestra (3 paneles de barras) -->
         <div class="card mb-20">
           <div class="three-col-grid">
-            <div>
-              <div class="chart-container small-chart">
-                <canvas id="chart-fig1-licenciatura"></canvas>
-              </div>
-            </div>
-            <div>
-              <div class="chart-container small-chart">
-                <canvas id="chart-fig1-semestre"></canvas>
-              </div>
-            </div>
-            <div>
-              <div class="chart-container small-chart">
-                <canvas id="chart-fig1-edad"></canvas>
-              </div>
-            </div>
+            <div><div class="chart-container small-chart"><canvas id="chart-fig1-licenciatura"></canvas></div></div>
+            <div><div class="chart-container small-chart"><canvas id="chart-fig1-semestre"></canvas></div></div>
+            <div><div class="chart-container small-chart"><canvas id="chart-fig1-edad"></canvas></div></div>
           </div>
           <div class="apa-caption">
             <p><strong>Figura 1</strong></p>
-            <p><em>Perfil sociodemográfico y académico de la muestra estudiantil encuestada (n = 31) por licenciatura, semestre y grupo de edad.</em></p>
-            <p class="apa-note"><em>Nota.</em> Elaboración propia con datos de la encuesta diagnóstica aplicada del 5 al 25 de octubre de 2026 en la Universidad Nacional Rosario Castellanos (UNRC), sede Magdalena Contreras.</p>
+            <p><em>Perfil de la muestra estudiantil encuestada (n = 31) por licenciatura, semestre y grupo de edad.</em></p>
+            <p class="apa-note"><em>Nota.</em> Elaboración propia con datos de la encuesta aplicada del 5 al 25 de octubre de 2026 en la Universidad Nacional Rosario Castellanos (UNRC), sede Magdalena Contreras.</p>
           </div>
         </div>
 
-        <!-- FIGURA 2 y FIGURA 4 (2 columnas) -->
+        <!-- FIGURA 2 y FIGURA 4 -->
         <div class="two-col-grid mb-20">
-          <!-- Figura 2: Herramientas usadas -->
           <div class="card">
-            <div class="chart-container">
-              <canvas id="chart-fig2-herramientas"></canvas>
-            </div>
+            <div class="chart-container"><canvas id="chart-fig2-herramientas"></canvas></div>
             <div class="apa-caption">
               <p><strong>Figura 2</strong></p>
-              <p><em>Plataformas de inteligencia artificial generativa utilizadas por los estudiantes (respuesta múltiple, porcentaje de menciones).</em></p>
-              <p class="apa-note"><em>Nota.</em> El 83.87% (n = 26) de los estudiantes utiliza exclusivamente versiones gratuitas sin pago de suscripción. Fuente: encuesta UNRC Magdalena Contreras (n = 31).</p>
+              <p><em>Herramientas de inteligencia artificial generativa utilizadas por los participantes (respuesta múltiple, porcentaje).</em></p>
+              <p class="apa-note"><em>Nota.</em> El 83.87% usa solo versiones gratuitas. Fuente: encuesta UNRC Magdalena Contreras (n = 31).</p>
             </div>
           </div>
 
-          <!-- Figura 4: Brechas de uso crítico -->
           <div class="card">
-            <div class="chart-container">
-              <canvas id="chart-fig4-brechas"></canvas>
-            </div>
+            <div class="chart-container"><canvas id="chart-fig4-brechas"></canvas></div>
             <div class="apa-caption">
               <p><strong>Figura 4</strong></p>
-              <p><em>Indicadores de brechas en alfabetización digital y verificación crítica en el uso académico de ia generativa.</em></p>
-              <p class="apa-note"><em>Nota.</em> Solo el 6.45% recibió capacitación institucional previa. Fuente: encuesta diagnóstica UNRC Magdalena Contreras (n = 31).</p>
+              <p><em>Brechas de uso crítico identificadas en la muestra estudiantil.</em></p>
+              <p class="apa-note"><em>Nota.</em> Datos rescatados de la encuesta diagnóstica UNRC Magdalena Contreras (n = 31).</p>
             </div>
           </div>
         </div>
@@ -507,74 +488,48 @@
         <!-- FIGURA 3: Hábitos de uso (3 paneles) -->
         <div class="card mb-20">
           <div class="three-col-grid">
-            <div>
-              <div class="chart-container small-chart">
-                <canvas id="chart-fig3-dias"></canvas>
-              </div>
-            </div>
-            <div>
-              <div class="chart-container small-chart">
-                <canvas id="chart-fig3-mensajes"></canvas>
-              </div>
-            </div>
-            <div>
-              <div class="chart-container small-chart">
-                <canvas id="chart-fig3-reintentos"></canvas>
-              </div>
-            </div>
+            <div><div class="chart-container small-chart"><canvas id="chart-fig3-dias"></canvas></div></div>
+            <div><div class="chart-container small-chart"><canvas id="chart-fig3-mensajes"></canvas></div></div>
+            <div><div class="chart-container small-chart"><canvas id="chart-fig3-reintentos"></canvas></div></div>
           </div>
           <div class="apa-caption">
             <p><strong>Figura 3</strong></p>
-            <p><em>Distribución porcentual de hábitos de frecuencia semanal, volumen diario de mensajes y reintentos continuos por sesión.</em></p>
-            <p class="apa-note"><em>Nota.</em> El 58.06% de los encuestados realiza dos o más reintentos continuos ante respuestas imprecisas, multiplicando el cómputo efectivo. Fuente: encuesta UNRC Magdalena Contreras (n = 31).</p>
+            <p><em>Hábitos de uso de inteligencia artificial: frecuencia semanal, volumen diario de mensajes y reintentos continuos.</em></p>
+            <p class="apa-note"><em>Nota.</em> Fuente: encuesta UNRC Magdalena Contreras (n = 31).</p>
           </div>
         </div>
 
-        <!-- FIGURA 5 y FIGURA 6 (2 columnas) -->
+        <!-- FIGURA 5 y FIGURA 6 -->
         <div class="two-col-grid mb-20">
-          <!-- Figura 5: Ejercicios de detección de errores (barras apiladas al 100%) -->
           <div class="card">
-            <div class="chart-container">
-              <canvas id="chart-fig5-errores"></canvas>
-            </div>
+            <div class="chart-container"><canvas id="chart-fig5-errores"></canvas></div>
             <div class="apa-caption">
               <p><strong>Figura 5</strong></p>
-              <p><em>Desempeño porcentual en ejercicios prácticos de detección de traducción literal y dato histórico falso generados por ia (barras apiladas al 100%).</em></p>
-              <p class="apa-note"><em>Nota.</em> En el ejercicio histórico ("UNAM fundada en 1951 y Benito Juárez como primer rector"), el 48.39% detectó solo un error o no estuvo seguro. Fuente: encuesta UNRC Magdalena Contreras (n = 31).</p>
+              <p><em>Resultados en ejercicios de detección de errores en respuestas generadas por ia (barras apiladas al 100%).</em></p>
+              <p class="apa-note"><em>Nota.</em> Incluye el ejercicio de correo formal y el ejercicio de dato histórico. Fuente: encuesta UNRC Magdalena Contreras (n = 31).</p>
             </div>
           </div>
 
-          <!-- Figura 6: Costo y CO2e acumulados a 36 meses (3 escenarios) -->
           <div class="card">
-            <div class="chart-container">
-              <canvas id="chart-fig6-edo36"></canvas>
-            </div>
+            <div class="chart-container"><canvas id="chart-fig6-edo36"></canvas></div>
             <div class="apa-caption">
               <p><strong>Figura 6</strong></p>
-              <p><em>Emisiones acumuladas de carbono (kg co₂e) y costo eléctrico acumulado (mxn) a 36 meses por escenario de proyección edo.</em></p>
-              <p class="apa-note"><em>Nota.</em> Proyección numérica Runge-Kutta 4/5 con k = 1,800 estudiantes, u(0) = 450, e = 0.34 wh/consulta, fe = 0.438 kg co₂e/kwh y tarifa de $3.80 mxn/kwh. La optimización reduce el impacto en 86.0%.</p>
+              <p><em>Emisiones de co₂e (kg) y costo eléctrico (mxn) acumulados a 36 meses en los tres escenarios de simulación edo.</em></p>
+              <p class="apa-note"><em>Nota.</em> Proyección a 36 meses con k = 1,800, u(0) = 450, e = 0.34 wh/consulta, fe = 0.438 kg co₂e/kwh y tarifa de $3.80 mxn/kwh. Fuente: modelo matemático Eco-Prompt MX.</p>
             </div>
           </div>
         </div>
 
-        <!-- FIGURA 7: Curvas de aprendizaje MLP (60 épocas, exactitud y pérdida) -->
+        <!-- FIGURA 7: Curvas de aprendizaje de la red neuronal (60 épocas) -->
         <div class="card mb-20">
           <div class="two-col-grid">
-            <div>
-              <div class="chart-container small-chart">
-                <canvas id="chart-fig7-accuracy"></canvas>
-              </div>
-            </div>
-            <div>
-              <div class="chart-container small-chart">
-                <canvas id="chart-fig7-loss"></canvas>
-              </div>
-            </div>
+            <div><div class="chart-container small-chart"><canvas id="chart-fig7-accuracy"></canvas></div></div>
+            <div><div class="chart-container small-chart"><canvas id="chart-fig7-loss"></canvas></div></div>
           </div>
           <div class="apa-caption">
             <p><strong>Figura 7</strong></p>
-            <p><em>Curvas de aprendizaje (exactitud y pérdida) en entrenamiento frente a validación durante 60 épocas del perceptrón multicapa (mlp) exploratorio.</em></p>
-            <p class="apa-note"><em>Nota.</em> Modelo secuencial en TensorFlow/Keras (capas densas 16 y 8 ReLU, batch_size = 4) sobre n = 31 registros; se observa divergencia y sobreajuste a partir de la época 18 (exactitud de prueba 57.14%, pérdida 0.7821), lo que motivó reorientar el mlp hacia la evaluación estructural de prompts.</p>
+            <p><em>Curvas de aprendizaje de la red neuronal: exactitud y pérdida en entrenamiento contra validación a lo largo de 60 épocas.</em></p>
+            <p class="apa-note"><em>Nota.</em> Se observa el sobreajuste desde la época 18 cuando no se aplica regularización adecuada. Fuente: cuaderno de entrenamiento de la red neuronal del proyecto.</p>
           </div>
         </div>
 
@@ -592,166 +547,58 @@
               <span class="step-num">etapa 2</span>
               <i class="fas fa-project-diagram"></i>
               <strong>clasificación neuronal</strong>
-              <p>red mlp (16, 8 relu) clasifica en deficiente, intermedio o bueno</p>
+              <p>red neuronal mlp estima clase, confianza y reintentos</p>
             </div>
             <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
             <div class="pipeline-step">
               <span class="step-num">etapa 3</span>
               <i class="fas fa-tasks"></i>
-              <strong>contraste de 6 elementos</strong>
-              <p>verificación léxica de verbo, rol, contexto, objetivo, límites y formato</p>
+              <strong>contraste con los 6 elementos</strong>
+              <p>verificación de verbo, rol, contexto, objetivo, restricciones y formato</p>
             </div>
             <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
             <div class="pipeline-step">
               <span class="step-num">etapa 4</span>
               <i class="fas fa-calculator"></i>
-              <strong>cálculo eco-prompt mx</strong>
-              <p>estimación de electricidad (kwh), emisiones (kg co₂e) y costo (mxn)</p>
+              <strong>cálculo en eco-prompt mx</strong>
+              <p>estimación de electricidad (kwh), co₂e (kg) y costo (mxn)</p>
             </div>
             <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
             <div class="pipeline-step">
               <span class="step-num">etapa 5</span>
               <i class="fas fa-chart-area"></i>
               <strong>proyección edo</strong>
-              <p>modelado colectivo a 12, 24 y 36 meses (k = 1,800)</p>
+              <p>simulación colectiva a 12, 24 y 36 meses</p>
             </div>
             <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
             <div class="pipeline-step">
               <span class="step-num">etapa 6</span>
               <i class="fas fa-desktop"></i>
               <strong>dashboard en streamlit</strong>
-              <p>visualización interactiva y persistencia documental nosql</p>
+              <p>visualización interactiva de resultados y escenarios</p>
             </div>
           </div>
           <div class="apa-caption">
             <p><strong>Figura 8</strong></p>
-            <p><em>Arquitectura y flujo operativo en seis etapas del prototipo tecnológico integral unrc_ia_sostenible.</em></p>
-            <p class="apa-note"><em>Nota.</em> Elaboración propia a partir de la integración de las unidades curriculares de cuarto semestre de la Licenciatura en Ciencias de Datos para los Negocios, UNRC Magdalena Contreras.</p>
+            <p><em>Diagrama del prototipo en seis etapas: entrada del prompt, clasificación neuronal, contraste con los 6 elementos del prompt, cálculo en Eco-Prompt MX, proyección EDO y dashboard en Streamlit.</em></p>
+            <p class="apa-note"><em>Nota.</em> Elaboración propia del equipo de investigación, UNRC sede Magdalena Contreras.</p>
           </div>
         </div>
 
-        <!-- FIGURA 9: Propósito de uso, conciencia ambiental y prioridad de taller (3 paneles) -->
+        <!-- FIGURA 9: Para qué usan la IA, conciencia ambiental y prioridad de taller -->
         <div class="card">
           <div class="three-col-grid">
-            <div>
-              <div class="chart-container small-chart">
-                <canvas id="chart-fig9-proposito"></canvas>
-              </div>
-            </div>
-            <div>
-              <div class="chart-container small-chart">
-                <canvas id="chart-fig9-conciencia"></canvas>
-              </div>
-            </div>
-            <div>
-              <div class="chart-container small-chart">
-                <canvas id="chart-fig9-taller"></canvas>
-              </div>
-            </div>
+            <div><div class="chart-container small-chart"><canvas id="chart-fig9-proposito"></canvas></div></div>
+            <div><div class="chart-container small-chart"><canvas id="chart-fig9-conciencia"></canvas></div></div>
+            <div><div class="chart-container small-chart"><canvas id="chart-fig9-taller"></canvas></div></div>
           </div>
           <div class="apa-caption">
             <p><strong>Figura 9</strong></p>
-            <p><em>Finalidad académica del uso de ia, nivel de conciencia sobre su impacto ambiental y temáticas prioritarias demandadas para el taller universitario.</em></p>
-            <p class="apa-note"><em>Nota.</em> El 90.32% expresó alta disposición (niveles 4 y 5 de 5) a optimizar sus prompts al conocer su huella energética y de carbono. Fuente: encuesta UNRC Magdalena Contreras (n = 31).</p>
+            <p><em>Distribución de para qué usan la ia, conciencia ambiental y prioridad de taller en los estudiantes encuestados (n = 31).</em></p>
+            <p class="apa-note"><em>Nota.</em> Datos rescatados de la encuesta UNRC Magdalena Contreras (n = 31).</p>
           </div>
         </div>
 
-      </section>
-
-      <!-- ============================================================== -->
-      <!-- PESTAÑA 4: ANEXOS Y TALLER DE INTERVENCIÓN                     -->
-      <!-- ============================================================== -->
-      <section id="tab-anexos" class="tab-content">
-        <div class="card mb-20 drive-hero-card">
-          <div class="drive-hero-content">
-            <div class="drive-icon-wrap">
-              <i class="fab fa-google-drive"></i>
-            </div>
-            <div>
-              <h2>repositorio digital de anexos del proyecto prototípico</h2>
-              <p>accede a la carpeta oficial en google drive con los instrumentos, cuadernos computacionales (google colab), respaldos json de la base de datos y material didáctico del taller.</p>
-              <a href="https://drive.google.com/drive/folders/1VWJ0-lMD3d0zw_eNofW1JQi0BBSpuVr8" target="_blank" rel="noopener noreferrer" class="btn-primary drive-btn">
-                <i class="fas fa-external-link-alt"></i> abrir carpeta de anexos en google drive
-              </a>
-            </div>
-          </div>
-        </div>
-
-        <div class="two-col-grid mb-20">
-          <div class="card">
-            <div class="card-header">
-              <h3><i class="fas fa-list-ul"></i> índice de anexos del informe</h3>
-              <span class="badge">anexos a – e</span>
-            </div>
-            <ul class="anexos-list">
-              <li>
-                <strong>anexo a — instrumento de recolección:</strong> cuestionario digital aplicado en google forms organizado en 5 bloques (consentimiento, datos generales, hábitos, uso crítico y conciencia ambiental).
-              </li>
-              <li>
-                <strong>anexo b — consentimiento informado:</strong> protocolo ético de participación voluntaria, anónima y sin almacenamiento de datos personales sensibles (sha-256).
-              </li>
-              <li>
-                <strong>anexo c — calculadora eco-prompt mx en python:</strong> cuaderno computacional con el cálculo energético, emisiones de co₂e y costo eléctrico por escenarios (bajo, promedio y alto).
-              </li>
-              <li>
-                <strong>anexo d — red neuronal mlp, simulación edo y respaldo json:</strong> código de clasificación de prompts, integración numérica rk4/45 y esquemas de las 6 colecciones nosql.
-              </li>
-              <li>
-                <strong>anexo e — material didáctico del taller:</strong> guía de actividades y rúbrica de evaluación estructural basada en los 6 elementos clave.
-              </li>
-            </ul>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <h3><i class="fas fa-chalkboard-teacher"></i> cronograma del taller propuesto (120 min)</h3>
-              <span class="badge">innovación social</span>
-            </div>
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>módulo</th>
-                    <th>actividad práctica</th>
-                    <th>duración</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td><strong>1. introducción a la ia</strong></td>
-                    <td>funcionamiento estadístico de los llm</td>
-                    <td>20 min</td>
-                  </tr>
-                  <tr>
-                    <td><strong>2. riesgos y limitaciones</strong></td>
-                    <td>identificación de alucinaciones y errores factuales</td>
-                    <td>25 min</td>
-                  </tr>
-                  <tr>
-                    <td><strong>3. ingeniería de prompts</strong></td>
-                    <td>redacción con los 6 elementos estructurales</td>
-                    <td>25 min</td>
-                  </tr>
-                  <tr>
-                    <td><strong>4. verificación crítica</strong></td>
-                    <td>contraste frente a fuentes académicas confiables</td>
-                    <td>25 min</td>
-                  </tr>
-                  <tr>
-                    <td><strong>5. huella y eco-prompt mx</strong></td>
-                    <td>evaluación en vivo y cálculo energético/económico</td>
-                    <td>15 min</td>
-                  </tr>
-                  <tr>
-                    <td><strong>6. uso eficiente y cierre</strong></td>
-                    <td>estrategias para evitar reintentos y evaluación final</td>
-                    <td>10 min</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
       </section>
 
     </div>
