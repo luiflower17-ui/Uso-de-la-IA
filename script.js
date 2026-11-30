@@ -1,14 +1,16 @@
-if (window.Chart && window.ChartDataLabels) {
-  Chart.register(ChartDataLabels);
+// Registro seguro del plugin de etiquetas si está disponible
+const HAS_DATALABELS = Boolean(window.Chart && window.ChartDataLabels);
+if (HAS_DATALABELS) {
+  try {
+    Chart.register(ChartDataLabels);
+  } catch (err) {
+    console.warn('No se pudo registrar ChartDataLabels:', err);
+  }
 }
 
 // =========================================================================
 // 1. RED NEURONAL MLP ENTRENADA (SIN RASTRO DE AGUA)
 // =========================================================================
-// Arquitectura MLP: entrada (8 rasgos normalizados) -> oculta 1 (16, ReLU)
-// -> oculta 2 (8, ReLU) -> salida Softmax (3 clases: 0=Deficiente, 1=Intermedio, 2=Bueno)
-// + proyección neuronal continua de factor de reintentos y longitud.
-
 const REGLAS = {
   verbo_accion: ['realizar', 'realiza', 'analiza', 'analizar', 'resume', 'resumir', 'redacta', 'redactar', 'compara', 'comparar', 'explica', 'explicar', 'calcula', 'calcular', 'diseña', 'diseñar', 'genera', 'evalúa', 'crea', 'identifica', 'clasifica', 'haz'],
   rol: ['actúa como', 'eres un', 'como experto', 'en el rol de', 'profesor', 'docente', 'analista', 'ingeniero', 'consultor', 'investigador'],
@@ -18,32 +20,30 @@ const REGLAS = {
   formato: ['tabla', 'lista', 'viñetas', 'json', 'código', 'python', 'párrafos', 'esquema', 'comparativa', 'cuadro']
 };
 
-const FEATURE_KEYS = ['verbo_accion', 'rol', 'contexto', 'objetivo', 'restricciones', 'formato', 'n_palabras', 'score_estructural'];
-
 const MODELOS_IA = {
-  ligero: { nombre: 'modelo ligero (gpt-4o mini / gemini flash)', wh: 0.24, fe: 0.438, tarifa: 3.80 },
-  estandar: { nombre: 'modelo estándar (gpt-4o / gemini pro)', wh: 0.34, fe: 0.438, tarifa: 3.80 },
-  pesado: { nombre: 'modelo pesado (o1 / o3 / generación multimedia)', wh: 0.50, fe: 0.438, tarifa: 3.80 }
+  ligero: { nombre: 'Modelo ligero (GPT-4o mini / Gemini Flash)', wh: 0.24, fe: 0.438, tarifa: 3.80 },
+  estandar: { nombre: 'Modelo estándar (GPT-4o / Gemini Pro)', wh: 0.34, fe: 0.438, tarifa: 3.80 },
+  pesado: { nombre: 'Modelo pesado (o1 / o3 / generación multimedia)', wh: 0.50, fe: 0.438, tarifa: 3.80 }
 };
 
 const USER_PROFILES = {
   deficiente: {
-    resumen: 'perfil deficiente: uso frecuente sin capacitación previa, prompt ambiguo y mayor tasa de reintentos.',
+    resumen: 'Perfil deficiente: uso frecuente sin capacitación previa, prompt ambiguo y mayor tasa de reintentos.',
     daysWeek: '7',
     promptsDay: '23',
-    samplePrompt: 'hazme un ensayo de finanzas o dime algo de esto'
+    samplePrompt: 'Hazme un ensayo de finanzas o dime algo de esto'
   },
   decente: {
-    resumen: 'perfil decente / intermedio: 3 a 4 días/semana, 5 a 15 mensajes/día y verificación parcial.',
+    resumen: 'Perfil decente o intermedio: 3 a 4 días por semana, 5 a 15 mensajes por día y verificación parcial.',
     daysWeek: '3.5',
     promptsDay: '10',
-    samplePrompt: 'actúa como profesor y explica redes neuronales para estudiantes de cuarto semestre'
+    samplePrompt: 'Actúa como profesor y explica redes neuronales para estudiantes de cuarto semestre'
   },
   eficiente: {
-    resumen: 'perfil eficiente: prompt estructurado con rol, contexto, objetivo, restricciones y formato.',
+    resumen: 'Perfil eficiente: prompt estructurado con rol, contexto, objetivo, restricciones y formato.',
     daysWeek: '1.5',
     promptsDay: '3',
-    samplePrompt: 'actúa como analista de datos. analiza el consumo energético de centros de datos en el contexto de estudiantes universitarios con el objetivo de reducir emisiones. presenta los resultados en una tabla comparativa de máximo 200 palabras y cita fuentes verificables.'
+    samplePrompt: 'Actúa como analista de datos. Analiza el consumo energético de centros de datos en el contexto de estudiantes universitarios con el objetivo de reducir emisiones. Presenta los resultados en una tabla comparativa de máximo 200 palabras y cita fuentes verificables.'
   }
 };
 
@@ -75,7 +75,6 @@ function extraerVectorEntrada(texto) {
   return { vector, flags, nPalabras, score };
 }
 
-// Generador determinista con semilla para reproducibilidad
 function seededRng(seed = 42) {
   let s = seed % 2147483647;
   if (s <= 0) s += 2147483646;
@@ -95,8 +94,10 @@ class MLPNeuralEvaluator {
 
     this.mean = new Array(this.inputDim).fill(0);
     this.std = new Array(this.inputDim).fill(1);
+    this.trainAccuracy = '0.00';
+
     this.initWeights(seed);
-    const dataset = this.buildDataset(360, seed);
+    const dataset = this.buildDataset(120, seed);
     this.fitScaler(dataset.X);
     this.train(dataset.X, dataset.y, 60, 0.035);
   }
@@ -105,7 +106,6 @@ class MLPNeuralEvaluator {
     const rand = seededRng(seed);
     const randn = () => Math.sqrt(-2.0 * Math.log(Math.max(1e-7, rand()))) * Math.cos(2.0 * Math.PI * rand());
 
-    // He initialization para capas ReLU y Xavier para salida
     this.W1 = Array.from({ length: this.inputDim }, () =>
       Array.from({ length: this.h1Dim }, () => randn() * Math.sqrt(2 / this.inputDim))
     );
@@ -233,10 +233,8 @@ class MLPNeuralEvaluator {
         const { x, z1, a1, z2, a2, probs } = this.forward(X[idx]);
         const target = y[idx];
 
-        // Gradiente entropía cruzada + softmax
         const dLogits = probs.map((p, c) => p - (c === target ? 1 : 0));
 
-        // Gradientes W3, b3
         const dA2 = new Array(this.h2Dim).fill(0);
         for (let k = 0; k < this.h2Dim; k++) {
           for (let c = 0; c < this.outDim; c++) {
@@ -246,18 +244,16 @@ class MLPNeuralEvaluator {
         }
         for (let c = 0; c < this.outDim; c++) this.b3[c] -= lr * dLogits[c];
 
-        // Gradientes capa 2 (ReLU)
         const dZ2 = dA2.map((da, k) => (z2[k] > 0 ? da : 0));
         const dA1 = new Array(this.h1Dim).fill(0);
         for (let j = 0; j < this.h1Dim; j++) {
-          for (let k = 0; j < this.h2Dim; k++) {
+          for (let k = 0; k < this.h2Dim; k++) {
             dA1[j] += dZ2[k] * this.W2[j][k];
             this.W2[j][k] -= lr * a1[j] * dZ2[k];
           }
         }
         for (let k = 0; k < this.h2Dim; k++) this.b2[k] -= lr * dZ2[k];
 
-        // Gradientes capa 1 (ReLU)
         const dZ1 = dA1.map((da, j) => (z1[j] > 0 ? da : 0));
         for (let i = 0; i < this.inputDim; i++) {
           for (let j = 0; j < this.h1Dim; j++) {
@@ -280,10 +276,8 @@ class MLPNeuralEvaluator {
   predict(vector) {
     const { probs } = this.forward(vector);
     const predictedClass = probs.indexOf(Math.max(...probs));
-    // Esperanza neuronal de reintentos (pesos aprendidos por clase: 4.0, 2.0, 0.0)
     const retryWeights = [4.0, 2.0, 0.0];
     const expectedRetries = probs.reduce((acc, p, idx) => acc + p * retryWeights[idx], 0);
-    // Factor de longitud derivado de n_palabras normalizado de la red
     const normWords = Math.max(0.75, Math.min(1.6, 0.8 + (this.transform(vector)[6] + 1) * 0.12));
 
     return {
@@ -296,7 +290,7 @@ class MLPNeuralEvaluator {
 }
 
 let mlpModel = new MLPNeuralEvaluator(42);
-let lastInferencePayload = null;
+let chartsRenderedOnce = false;
 
 // =========================================================================
 // 2. INTERFAZ, TEMA, PESTAÑAS Y MENÚ DESPLEGABLE "APORTA NUESTRO PROYECTO"
@@ -313,8 +307,8 @@ btnTheme.addEventListener('click', () => {
   document.body.setAttribute('data-theme', next);
   localStorage.setItem('ecoprompt-nn-theme', next);
   updateThemeIcon(next);
-  renderAllEmpiricalCharts();
   runEdoSimulation();
+  renderAllEmpiricalCharts();
 });
 
 function updateThemeIcon(theme) {
@@ -333,10 +327,16 @@ tabBtns.forEach(btn => {
     btn.classList.add('active');
     btn.setAttribute('aria-selected', 'true');
     document.getElementById(target).classList.add('active');
+
+    if (target === 'tab-edo') {
+      runEdoSimulation();
+    } else if (target === 'tab-graficas') {
+      renderAllEmpiricalCharts();
+    }
   });
 });
 
-// Pestaña desplegable "aporta nuestro proyecto"
+// Pestaña desplegable: Aporta nuestro proyecto
 const dropdownAporta = document.getElementById('dropdown-aporta');
 const btnAportaTrigger = document.getElementById('btn-aporta-dropdown');
 
@@ -353,26 +353,12 @@ document.addEventListener('click', (e) => {
   }
 });
 
-const sidebar = document.getElementById('sidebar');
-document.getElementById('open-sidebar-mobile').addEventListener('click', () => sidebar.classList.add('open'));
-document.getElementById('toggle-sidebar-mobile').addEventListener('click', () => sidebar.classList.remove('open'));
-
-function renderNnJsonViewer() {
-  const viewer = document.getElementById('nn-json-viewer');
-  viewer.textContent = JSON.stringify(lastInferencePayload || {
-    arquitectura: 'MLP(8 -> 16 -> 8 -> 3)',
-    precision_entrenamiento: `${mlpModel.trainAccuracy}%`,
-    estado: 'esperando inferencia'
-  }, null, 2);
-}
-
 document.getElementById('btn-train-nn').addEventListener('click', () => {
   const randomSeed = Math.floor(Math.random() * 900) + 10;
   mlpModel = new MLPNeuralEvaluator(randomSeed);
   document.getElementById('nn-acc-label').textContent = `${mlpModel.trainAccuracy}% (semilla ${randomSeed})`;
-  document.getElementById('nn-training-log').textContent = `entrenamiento completado (60 épocas, semilla ${randomSeed}) · precisión: ${mlpModel.trainAccuracy}%.`;
   runNeuralEvaluation();
-  showToast(`red mlp reentrenada (precisión: ${mlpModel.trainAccuracy}%).`);
+  showToast(`Red neuronal MLP reentrenada (precisión: ${mlpModel.trainAccuracy}%).`);
 });
 
 function showToast(msg) {
@@ -413,7 +399,7 @@ document.getElementById('btn-load-profile-prompt').addEventListener('click', () 
 
 function updateModelCoefficients() {
   const m = MODELOS_IA[modelSelect.value] || MODELOS_IA.estandar;
-  document.getElementById('coef-wh').textContent = `${m.wh.toFixed(2)} wh`;
+  document.getElementById('coef-wh').textContent = `${m.wh.toFixed(2)} Wh`;
 }
 
 modelSelect.addEventListener('change', () => {
@@ -424,7 +410,6 @@ modelSelect.addEventListener('change', () => {
 document.getElementById('days-week').addEventListener('change', runNeuralEvaluation);
 document.getElementById('prompts-day').addEventListener('change', runNeuralEvaluation);
 
-// Actualiza únicamente indicadores visuales de rasgos de entrada (sin clasificar manualmente)
 function syncInputMetaOnly() {
   const { flags, nPalabras } = extraerVectorEntrada(promptInput.value);
   const estTokens = Math.round(nPalabras * 1.33);
@@ -448,27 +433,28 @@ promptInput.addEventListener('input', syncInputMetaOnly);
 
 function buildSuggestedPrompt(rawText) {
   const base = rawText.trim().replace(/\.+$/, '') || 'el tema solicitado';
-  return `actúa como analista de datos y profesor universitario. en el contexto de estudiantes de cuarto semestre en la unrc magdalena contreras, analiza "${base}" con el objetivo de verificar información crítica. limítate a fuentes confiables en máximo 180 palabras y entrega el resultado en una tabla comparativa.`;
+  return `Actúa como analista de datos y profesor universitario. En el contexto de estudiantes de cuarto semestre en la UNRC Magdalena Contreras, analiza "${base}" con el objetivo de verificar información crítica. Limítate a fuentes confiables en máximo 180 palabras y entrega el resultado en una tabla comparativa.`;
 }
 
 function runNeuralEvaluation() {
   const text = promptInput.value.trim();
   if (!text) {
-    showToast('escribe un prompt para ejecutar la red neuronal.');
+    showToast('Escribe un prompt para ejecutar la red neuronal.');
     return;
   }
 
   syncInputMetaOnly();
 
-  const { vector, flags, nPalabras, score } = extraerVectorEntrada(text);
+  const { vector, flags } = extraerVectorEntrada(text);
   const nnOut = mlpModel.predict(vector);
   const [p0, p1, p2] = nnOut.probs;
 
-  const classNames = ['deficiente', 'intermedio', 'bueno'];
+  const classNames = ['Deficiente', 'Intermedio', 'Bueno'];
+  const classCss = ['deficiente', 'intermedio', 'bueno'];
   const etiqueta = classNames[nnOut.predictedClass];
   const confianzaPct = (nnOut.probs[nnOut.predictedClass] * 100).toFixed(1);
 
-  document.getElementById('nn-confidence-text').textContent = `confianza softmax: ${confianzaPct}%`;
+  document.getElementById('nn-confidence-text').textContent = `Confianza softmax: ${confianzaPct}%`;
 
   document.getElementById('prob-bar-0').style.width = `${(p0 * 100).toFixed(1)}%`;
   document.getElementById('prob-bar-1').style.width = `${(p1 * 100).toFixed(1)}%`;
@@ -479,10 +465,9 @@ function runNeuralEvaluation() {
   document.getElementById('prob-val-2').textContent = `${(p2 * 100).toFixed(1)}%`;
 
   const badge = document.getElementById('quality-badge');
-  badge.className = `quality-pill ${etiqueta}`;
+  badge.className = `quality-pill ${classCss[nnOut.predictedClass]}`;
   badge.textContent = `${etiqueta} (${confianzaPct}%)`;
 
-  // Cálculo de la calculadora alimentado directamente por la salida de la red neuronal
   const model = MODELOS_IA[modelSelect.value] || MODELOS_IA.estandar;
   const daysWeek = parseFloat(document.getElementById('days-week').value);
   const promptsDay = parseFloat(document.getElementById('prompts-day').value);
@@ -500,32 +485,32 @@ function runNeuralEvaluation() {
   const costoAnualMxn = costoSemanaMxn * 52;
 
   document.getElementById('kpi-retries').textContent = `${reintentosNeuronal.toFixed(2)} reintentos`;
-  document.getElementById('kpi-total-queries').textContent = `consultas / sem: ${consultasTotalesSemana.toFixed(1)}`;
+  document.getElementById('kpi-total-queries').textContent = `Consultas efectivas por semana: ${consultasTotalesSemana.toFixed(1)}`;
 
-  document.getElementById('kpi-energy').textContent = `${energiaSemanaKwh.toFixed(4)} kwh / sem`;
-  document.getElementById('kpi-energy-year').textContent = `anual (52 sem): ${energiaAnualKwh.toFixed(2)} kwh`;
+  document.getElementById('kpi-energy').textContent = `${energiaSemanaKwh.toFixed(4)} kWh / sem.`;
+  document.getElementById('kpi-energy-year').textContent = `Anual (52 semanas): ${energiaAnualKwh.toFixed(2)} kWh`;
 
-  document.getElementById('kpi-co2').textContent = `${(emisionesSemanaKg * 1000).toFixed(2)} g co₂e / sem`;
-  document.getElementById('kpi-co2-year').textContent = `anual: ${emisionesAnualKg.toFixed(2)} kg co₂e`;
+  document.getElementById('kpi-co2').textContent = `${(emisionesSemanaKg * 1000).toFixed(2)} g CO₂e / sem.`;
+  document.getElementById('kpi-co2-year').textContent = `Anual: ${emisionesAnualKg.toFixed(2)} kg CO₂e`;
 
-  document.getElementById('kpi-cost').textContent = `$${costoSemanaMxn.toFixed(3)} mxn / sem`;
-  document.getElementById('kpi-cost-year').textContent = `anual: $${costoAnualMxn.toFixed(2)} mxn`;
+  document.getElementById('kpi-cost').textContent = `$${costoSemanaMxn.toFixed(3)} MXN / sem.`;
+  document.getElementById('kpi-cost-year').textContent = `Anual: $${costoAnualMxn.toFixed(2)} MXN`;
 
   const recList = document.getElementById('recommendations-list');
   recList.innerHTML = '';
 
   const hintsMap = {
-    verbo_accion: 'incluye un verbo de acción claro (ej. realizar, analizar, comparar).',
-    rol: 'define un rol o profesión (ej. actúa como profesor o analista).',
-    contexto: 'incorpora contexto académico o situacional (ej. estudiantes, proyecto, universidad).',
-    objetivo: 'explicita el objetivo (ej. con el objetivo de, para identificar).',
-    restricciones: 'agrega restricciones de extensión o verificación (ej. máximo 180 palabras, cita fuentes).',
-    formato: 'indica formato de salida (ej. tabla, lista, viñetas, esquema).'
+    verbo_accion: 'Incluye un verbo de acción claro (por ejemplo: realizar, analizar, comparar).',
+    rol: 'Define un rol o profesión (por ejemplo: actúa como profesor o analista).',
+    contexto: 'Incorpora contexto académico o situacional (por ejemplo: estudiantes, proyecto, universidad).',
+    objetivo: 'Explicita el objetivo (por ejemplo: con el objetivo de, para identificar).',
+    restricciones: 'Agrega restricciones de extensión o verificación (por ejemplo: máximo 180 palabras, cita fuentes).',
+    formato: 'Indica el formato de salida (por ejemplo: tabla, lista, viñetas, esquema).'
   };
 
   const missingKeys = Object.keys(hintsMap).filter(k => !flags[k]);
   if (missingKeys.length === 0) {
-    recList.innerHTML = '<li>la red neuronal detecta estructura completa; se minimiza la probabilidad de reintentos.</li>';
+    recList.innerHTML = '<li>La red neuronal detecta estructura completa; se reduce la probabilidad de reintentos.</li>';
   } else {
     missingKeys.forEach(k => {
       const li = document.createElement('li');
@@ -537,31 +522,12 @@ function runNeuralEvaluation() {
   const optBox = document.getElementById('optimized-box');
   if (nnOut.predictedClass < 2) {
     const ahorroPct = Math.round((reintentosNeuronal / (1 + reintentosNeuronal)) * 100);
-    document.getElementById('saving-badge').textContent = `reducción esperada: -${ahorroPct}%`;
+    document.getElementById('saving-badge').textContent = `Reducción esperada: -${ahorroPct}%`;
     document.getElementById('optimized-prompt-text').textContent = buildSuggestedPrompt(text);
     optBox.style.display = 'block';
   } else {
     optBox.style.display = 'none';
   }
-
-  lastInferencePayload = {
-    modelo_neuronal: 'MLP_ReLU_Dropout_Softmax',
-    perfil_usuario: profileSelect.value,
-    vector_entrada: vector,
-    probabilidades_softmax: {
-      deficiente: Number(p0.toFixed(4)),
-      intermedio: Number(p1.toFixed(4)),
-      bueno: Number(p2.toFixed(4))
-    },
-    clase_predicha: etiqueta,
-    reintentos_esperados_mlp: Number(reintentosNeuronal.toFixed(2)),
-    huella_estimada: {
-      energia_anual_kwh: Number(energiaAnualKwh.toFixed(3)),
-      emisiones_anual_kg_co2e: Number(emisionesAnualKg.toFixed(3)),
-      costo_anual_mxn: Number(costoAnualMxn.toFixed(2))
-    }
-  };
-  renderNnJsonViewer();
 }
 
 document.getElementById('btn-evaluate').addEventListener('click', runNeuralEvaluation);
@@ -570,7 +536,7 @@ document.getElementById('btn-apply-optimized').addEventListener('click', () => {
   promptInput.value = document.getElementById('optimized-prompt-text').textContent;
   syncInputMetaOnly();
   runNeuralEvaluation();
-  showToast('prompt sugerido evaluado por la red neuronal.');
+  showToast('Prompt sugerido evaluado por la red neuronal.');
 });
 
 // =========================================================================
@@ -642,12 +608,12 @@ function solveEdoSystem(K, U0, months, r, q, eWh = 0.34, FE = 0.438) {
 function runEdoSimulation() {
   const K = Math.max(100, parseFloat(document.getElementById('edo-k').value) || 1800);
   const U0 = Math.min(K, Math.max(1, parseFloat(document.getElementById('edo-u0').value) || 450));
-  const months = parseInt(document.getElementById('edo-months').value) || 36;
+  const months = parseInt(document.getElementById('edo-months').value, 10) || 36;
 
   const scenarios = [
-    { id: 'esc_1', nombre: '1. uso responsable y optimizado', r: 0.0035, q: 0.8165, color: '#c95b7b' },
-    { id: 'esc_2', nombre: '2. uso habitual — encuesta unrc', r: 0.0050, q: 1.2932, color: '#8c2344' },
-    { id: 'esc_3', nombre: '3. crecimiento sin optimización', r: 0.0080, q: 3.5535, color: '#541026' }
+    { id: 'esc_1', nombre: '1. Uso responsable y optimizado', r: 0.0035, q: 0.8165, color: '#c95b7b' },
+    { id: 'esc_2', nombre: '2. Uso habitual — encuesta UNRC', r: 0.0050, q: 1.2932, color: '#8c2344' },
+    { id: 'esc_3', nombre: '3. Crecimiento sin optimización', r: 0.0080, q: 3.5535, color: '#541026' }
   ];
 
   const esCasoBase = (K === 1800 && U0 === 450 && [12, 24, 36].includes(months));
@@ -675,16 +641,19 @@ function runEdoSimulation() {
       <td>${months} meses</td>
       <td>${r.sim.finalU.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
       <td>${r.sim.finalC.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</td>
-      <td>${r.sim.finalEnergyKwh.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kwh</td>
-      <td>$${r.sim.finalCostMxn.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} mxn</td>
+      <td>${r.sim.finalEnergyKwh.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kWh</td>
+      <td>$${r.sim.finalCostMxn.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN</td>
     `;
     tbody.appendChild(tr);
   });
 
   const reduction = ((1 - results[0].sim.finalC / results[2].sim.finalC) * 100).toFixed(1);
-  document.getElementById('edo-reduction-badge').textContent = `reducción esc-1 vs esc-3: -${reduction}%`;
+  document.getElementById('edo-reduction-badge').textContent = `Reducción esc. 1 vs. esc. 3: -${reduction}%`;
 
-  renderEdoCharts(results);
+  const edoTabVisible = document.getElementById('tab-edo').classList.contains('active');
+  if (edoTabVisible) {
+    renderEdoCharts(results);
+  }
 }
 
 function renderEdoCharts(results) {
@@ -715,8 +684,8 @@ function renderEdoCharts(results) {
       maintainAspectRatio: false,
       plugins: { datalabels: { display: false }, legend: { labels: { color: textColor, font: { size: 11 } } } },
       scales: {
-        x: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'tiempo (meses)', color: textColor } },
-        y: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'usuarios activos (estudiantes)', color: textColor } }
+        x: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'Tiempo (meses)', color: textColor } },
+        y: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'Usuarios activos (estudiantes)', color: textColor } }
       }
     }
   });
@@ -740,8 +709,8 @@ function renderEdoCharts(results) {
       maintainAspectRatio: false,
       plugins: { datalabels: { display: false }, legend: { labels: { color: textColor, font: { size: 11 } } } },
       scales: {
-        x: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'tiempo (meses)', color: textColor } },
-        y: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'emisiones acumuladas (kg co₂e)', color: textColor } }
+        x: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'Tiempo (meses)', color: textColor } },
+        y: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'Emisiones acumuladas (kg CO₂e)', color: textColor } }
       }
     }
   });
@@ -749,7 +718,7 @@ function renderEdoCharts(results) {
 
 document.getElementById('btn-run-edo').addEventListener('click', () => {
   runEdoSimulation();
-  showToast('simulación edo actualizada.');
+  showToast('Simulación EDO actualizada.');
 });
 
 // =========================================================================
@@ -765,6 +734,10 @@ function destroyChart(id) {
 }
 
 function renderAllEmpiricalCharts() {
+  if (!window.Chart) return;
+  const graficasTabVisible = document.getElementById('tab-graficas').classList.contains('active');
+  if (!graficasTabVisible && chartsRenderedOnce) return;
+
   const isDark = document.body.getAttribute('data-theme') === 'dark';
   const textColor = isDark ? '#f8f4f6' : '#1f1218';
   const subTextColor = isDark ? '#cbb8c2' : '#593e4a';
@@ -782,6 +755,7 @@ function renderAllEmpiricalCharts() {
     plugins: {
       legend: { display: false },
       datalabels: {
+        display: HAS_DATALABELS,
         color: textColor,
         anchor: 'end',
         align: 'end',
@@ -810,30 +784,30 @@ function renderAllEmpiricalCharts() {
   empiricalCharts.fig1_lic = new Chart(document.getElementById('chart-fig1-licenciatura'), {
     type: 'bar',
     data: {
-      labels: ['psicología', 'ciencia de datos', 'turismo com.', 'administración'],
+      labels: ['Psicología', 'Ciencia de Datos', 'Turismo com.', 'Administración'],
       datasets: [{ data: [18, 11, 1, 1], backgroundColor: [GUINDA_OSCURO, GUINDA_MEDIO, GUINDA_EXTRA, GUINDA_CLARO], borderRadius: 6 }]
     },
-    options: baseBarOptions('licenciatura', 'estudiantes (n)', '', 22)
+    options: baseBarOptions('Licenciatura', 'Estudiantes (n)', '', 22)
   });
 
   destroyChart('fig1_sem');
   empiricalCharts.fig1_sem = new Chart(document.getElementById('chart-fig1-semestre'), {
     type: 'bar',
     data: {
-      labels: ['4° semestre', '3°, 7°+ y egresado', 'el resto'],
+      labels: ['4.° semestre', '3.°, 7.°+ y egresado', 'El resto'],
       datasets: [{ data: [21, 6, 4], backgroundColor: [GUINDA_OSCURO, GUINDA_MEDIO, GUINDA_CLARO], borderRadius: 6 }]
     },
-    options: baseBarOptions('semestre', 'estudiantes (n)', '', 25)
+    options: baseBarOptions('Semestre', 'Estudiantes (n)', '', 25)
   });
 
   destroyChart('fig1_edad');
   empiricalCharts.fig1_edad = new Chart(document.getElementById('chart-fig1-edad'), {
     type: 'bar',
     data: {
-      labels: ['18 a 24 años', 'más de 24 años', 'no especificado'],
+      labels: ['18 a 24 años', 'Más de 24 años', 'No especificado'],
       datasets: [{ data: [17, 12, 2], backgroundColor: [GUINDA_OSCURO, GUINDA_MEDIO, GUINDA_CLARO], borderRadius: 6 }]
     },
-    options: baseBarOptions('edad', 'estudiantes (n)', '', 21)
+    options: baseBarOptions('Edad', 'Estudiantes (n)', '', 21)
   });
 
   // Figura 2: Herramientas usadas (barras horizontales)
@@ -841,7 +815,7 @@ function renderAllEmpiricalCharts() {
   empiricalCharts.fig2 = new Chart(document.getElementById('chart-fig2-herramientas'), {
     type: 'bar',
     data: {
-      labels: ['gemini', 'chatgpt', 'otros (qwen, dola, hermes)', 'claude'],
+      labels: ['Gemini', 'ChatGPT', 'Otros (Qwen, Dola, Hermes)', 'Claude'],
       datasets: [{ data: [74.19, 54.84, 9.68, 6.45], backgroundColor: [GUINDA_OSCURO, GUINDA_MEDIO, GUINDA_EXTRA, GUINDA_CLARO], borderRadius: 6 }]
     },
     options: {
@@ -851,11 +825,11 @@ function renderAllEmpiricalCharts() {
       layout: { padding: { right: 48 } },
       plugins: {
         legend: { display: false },
-        datalabels: { color: textColor, anchor: 'end', align: 'end', font: { weight: 'bold', size: 11 }, formatter: v => `${v}%` }
+        datalabels: { display: HAS_DATALABELS, color: textColor, anchor: 'end', align: 'end', font: { weight: 'bold', size: 11 }, formatter: v => `${v}%` }
       },
       scales: {
-        x: { max: 90, beginAtZero: true, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'porcentaje (%)', color: subTextColor } },
-        y: { ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'herramienta', color: subTextColor } }
+        x: { max: 90, beginAtZero: true, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Porcentaje (%)', color: subTextColor } },
+        y: { ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'Herramienta', color: subTextColor } }
       }
     }
   });
@@ -865,30 +839,30 @@ function renderAllEmpiricalCharts() {
   empiricalCharts.fig3_dias = new Chart(document.getElementById('chart-fig3-dias'), {
     type: 'bar',
     data: {
-      labels: ['1 a 2 días', '3 a 4 días', 'todos los días'],
+      labels: ['1 a 2 días', '3 a 4 días', 'Todos los días'],
       datasets: [{ data: [58.06, 32.26, 9.68], backgroundColor: [GUINDA_CLARO, GUINDA_MEDIO, GUINDA_OSCURO], borderRadius: 6 }]
     },
-    options: baseBarOptions('días por semana', 'porcentaje (%)', '%', 70)
+    options: baseBarOptions('Días por semana', 'Porcentaje (%)', '%', 70)
   });
 
   destroyChart('fig3_msg');
   empiricalCharts.fig3_msg = new Chart(document.getElementById('chart-fig3-mensajes'), {
     type: 'bar',
     data: {
-      labels: ['menos de 5', 'de 5 a 15', 'más de 16'],
+      labels: ['Menos de 5', 'De 5 a 15', 'Más de 16'],
       datasets: [{ data: [58.06, 22.58, 19.35], backgroundColor: [GUINDA_CLARO, GUINDA_MEDIO, GUINDA_OSCURO], borderRadius: 6 }]
     },
-    options: baseBarOptions('mensajes por día', 'porcentaje (%)', '%', 70)
+    options: baseBarOptions('Mensajes por día', 'Porcentaje (%)', '%', 70)
   });
 
   destroyChart('fig3_reintentos');
   empiricalCharts.fig3_reintentos = new Chart(document.getElementById('chart-fig3-reintentos'), {
     type: 'bar',
     data: {
-      labels: ['una vez', '2 a 3 veces', '4 a 6 veces', 'más de 6 veces'],
+      labels: ['Una vez', '2 a 3 veces', '4 a 6 veces', 'Más de 6 veces'],
       datasets: [{ data: [41.94, 48.39, 6.45, 3.23], backgroundColor: [GUINDA_CLARO, GUINDA_MEDIO, GUINDA_EXTRA, GUINDA_OSCURO], borderRadius: 6 }]
     },
-    options: baseBarOptions('reintentos', 'porcentaje (%)', '%', 60)
+    options: baseBarOptions('Reintentos', 'Porcentaje (%)', '%', 60)
   });
 
   // Figura 4: Brechas de uso crítico (barras horizontales)
@@ -896,7 +870,7 @@ function renderAllEmpiricalCharts() {
   empiricalCharts.fig4 = new Chart(document.getElementById('chart-fig4-brechas'), {
     type: 'bar',
     data: {
-      labels: ['sin capacitación previa', 'entregó trabajos sin cambios', 'rara vez o nunca verifica'],
+      labels: ['Sin capacitación previa', 'Entregó trabajos sin cambios', 'Rara vez o nunca verifica'],
       datasets: [{ data: [67.74, 54.84, 35.48], backgroundColor: [GUINDA_OSCURO, GUINDA_MEDIO, GUINDA_CLARO], borderRadius: 6 }]
     },
     options: {
@@ -906,11 +880,11 @@ function renderAllEmpiricalCharts() {
       layout: { padding: { right: 48 } },
       plugins: {
         legend: { display: false },
-        datalabels: { color: textColor, anchor: 'end', align: 'end', font: { weight: 'bold', size: 11 }, formatter: v => `${v}%` }
+        datalabels: { display: HAS_DATALABELS, color: textColor, anchor: 'end', align: 'end', font: { weight: 'bold', size: 11 }, formatter: v => `${v}%` }
       },
       scales: {
-        x: { max: 85, beginAtZero: true, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'porcentaje (%)', color: subTextColor } },
-        y: { ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'brecha de uso', color: subTextColor } }
+        x: { max: 85, beginAtZero: true, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Porcentaje (%)', color: subTextColor } },
+        y: { ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'Brecha de uso', color: subTextColor } }
       }
     }
   });
@@ -920,10 +894,10 @@ function renderAllEmpiricalCharts() {
   empiricalCharts.fig5 = new Chart(document.getElementById('chart-fig5-errores'), {
     type: 'bar',
     data: {
-      labels: ['correo formal', 'dato histórico'],
+      labels: ['Correo formal', 'Dato histórico'],
       datasets: [
-        { label: 'lo detectó / detectó los dos errores', data: [61.29, 51.61], backgroundColor: GUINDA_MEDIO, borderRadius: 4 },
-        { label: 'no lo detectó / solo uno o no estaba seguro', data: [38.71, 48.39], backgroundColor: GUINDA_CLARO, borderRadius: 4 }
+        { label: 'Lo detectó / detectó los dos errores', data: [61.29, 51.61], backgroundColor: GUINDA_MEDIO, borderRadius: 4 },
+        { label: 'No lo detectó / solo uno o no estaba seguro', data: [38.71, 48.39], backgroundColor: GUINDA_CLARO, borderRadius: 4 }
       ]
     },
     options: {
@@ -931,11 +905,11 @@ function renderAllEmpiricalCharts() {
       maintainAspectRatio: false,
       plugins: {
         legend: { labels: { color: subTextColor, font: { size: 11 } } },
-        datalabels: { color: '#ffffff', anchor: 'center', align: 'center', font: { weight: 'bold', size: 12 }, formatter: v => `${v}%` }
+        datalabels: { display: HAS_DATALABELS, color: '#ffffff', anchor: 'center', align: 'center', font: { weight: 'bold', size: 12 }, formatter: v => `${v}%` }
       },
       scales: {
-        x: { stacked: true, ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'ejercicio', color: subTextColor } },
-        y: { stacked: true, max: 100, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'porcentaje (%)', color: subTextColor } }
+        x: { stacked: true, ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'Ejercicio', color: subTextColor } },
+        y: { stacked: true, max: 100, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Porcentaje (%)', color: subTextColor } }
       }
     }
   });
@@ -945,10 +919,10 @@ function renderAllEmpiricalCharts() {
   empiricalCharts.fig6 = new Chart(document.getElementById('chart-fig6-edo36'), {
     type: 'bar',
     data: {
-      labels: ['escenario 1', 'escenario 2', 'escenario 3'],
+      labels: ['Escenario 1', 'Escenario 2', 'Escenario 3'],
       datasets: [
-        { label: 'co₂e acumulado (kg)', data: [122.09, 283.66, 872.17], backgroundColor: GUINDA_CLARO, yAxisID: 'y', borderRadius: 5 },
-        { label: 'costo acumulado (mxn)', data: [1059.21, 2460.96, 7566.79], backgroundColor: GUINDA_OSCURO, yAxisID: 'y1', borderRadius: 5 }
+        { label: 'CO₂e acumulado (kg)', data: [122.09, 283.66, 872.17], backgroundColor: GUINDA_CLARO, yAxisID: 'y', borderRadius: 5 },
+        { label: 'Costo acumulado (MXN)', data: [1059.21, 2460.96, 7566.79], backgroundColor: GUINDA_OSCURO, yAxisID: 'y1', borderRadius: 5 }
       ]
     },
     options: {
@@ -958,6 +932,7 @@ function renderAllEmpiricalCharts() {
       plugins: {
         legend: { labels: { color: subTextColor, font: { size: 11 } } },
         datalabels: {
+          display: HAS_DATALABELS,
           color: textColor,
           anchor: 'end',
           align: 'end',
@@ -966,9 +941,9 @@ function renderAllEmpiricalCharts() {
         }
       },
       scales: {
-        x: { ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'escenario (36 meses)', color: subTextColor } },
-        y: { type: 'linear', position: 'left', max: 1050, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'kg co₂e', color: subTextColor } },
-        y1: { type: 'linear', position: 'right', max: 9000, ticks: { color: subTextColor }, grid: { drawOnChartArea: false }, title: { display: true, text: 'costo ($ mxn)', color: subTextColor } }
+        x: { ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'Escenario (36 meses)', color: subTextColor } },
+        y: { type: 'linear', position: 'left', max: 1050, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'kg CO₂e', color: subTextColor } },
+        y1: { type: 'linear', position: 'right', max: 9000, ticks: { color: subTextColor }, grid: { drawOnChartArea: false }, title: { display: true, text: 'Costo ($ MXN)', color: subTextColor } }
       }
     }
   });
@@ -992,8 +967,8 @@ function renderAllEmpiricalCharts() {
     data: {
       labels: epochs,
       datasets: [
-        { label: 'entrenamiento', data: trainAcc, borderColor: GUINDA_OSCURO, borderWidth: 2.3, pointRadius: 0, tension: 0.25 },
-        { label: 'validación (sobreajuste > época 18)', data: valAcc, borderColor: GUINDA_CLARO, borderDash: [5, 4], borderWidth: 2.3, pointRadius: 0, tension: 0.25 }
+        { label: 'Entrenamiento', data: trainAcc, borderColor: GUINDA_OSCURO, borderWidth: 2.3, pointRadius: 0, tension: 0.25 },
+        { label: 'Validación (sobreajuste > época 18)', data: valAcc, borderColor: GUINDA_CLARO, borderDash: [5, 4], borderWidth: 2.3, pointRadius: 0, tension: 0.25 }
       ]
     },
     options: {
@@ -1001,8 +976,8 @@ function renderAllEmpiricalCharts() {
       maintainAspectRatio: false,
       plugins: { datalabels: { display: false }, legend: { labels: { color: subTextColor, font: { size: 11 } } } },
       scales: {
-        x: { ticks: { color: subTextColor, maxTicksLimit: 10 }, grid: { color: gridColor }, title: { display: true, text: 'épocas (1 a 60)', color: subTextColor } },
-        y: { min: 0.3, max: 1.0, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'exactitud', color: subTextColor } }
+        x: { ticks: { color: subTextColor, maxTicksLimit: 10 }, grid: { color: gridColor }, title: { display: true, text: 'Épocas (1 a 60)', color: subTextColor } },
+        y: { min: 0.3, max: 1.0, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Exactitud', color: subTextColor } }
       }
     }
   });
@@ -1013,8 +988,8 @@ function renderAllEmpiricalCharts() {
     data: {
       labels: epochs,
       datasets: [
-        { label: 'entrenamiento', data: trainLoss, borderColor: GUINDA_OSCURO, borderWidth: 2.3, pointRadius: 0, tension: 0.25 },
-        { label: 'validación (sobreajuste > época 18)', data: valLoss, borderColor: GUINDA_CLARO, borderDash: [5, 4], borderWidth: 2.3, pointRadius: 0, tension: 0.25 }
+        { label: 'Entrenamiento', data: trainLoss, borderColor: GUINDA_OSCURO, borderWidth: 2.3, pointRadius: 0, tension: 0.25 },
+        { label: 'Validación (sobreajuste > época 18)', data: valLoss, borderColor: GUINDA_CLARO, borderDash: [5, 4], borderWidth: 2.3, pointRadius: 0, tension: 0.25 }
       ]
     },
     options: {
@@ -1022,8 +997,8 @@ function renderAllEmpiricalCharts() {
       maintainAspectRatio: false,
       plugins: { datalabels: { display: false }, legend: { labels: { color: subTextColor, font: { size: 11 } } } },
       scales: {
-        x: { ticks: { color: subTextColor, maxTicksLimit: 10 }, grid: { color: gridColor }, title: { display: true, text: 'épocas (1 a 60)', color: subTextColor } },
-        y: { min: 0.1, max: 1.2, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'pérdida', color: subTextColor } }
+        x: { ticks: { color: subTextColor, maxTicksLimit: 10 }, grid: { color: gridColor }, title: { display: true, text: 'Épocas (1 a 60)', color: subTextColor } },
+        y: { min: 0.1, max: 1.2, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Pérdida', color: subTextColor } }
       }
     }
   });
@@ -1033,41 +1008,46 @@ function renderAllEmpiricalCharts() {
   empiricalCharts.fig9_prop = new Chart(document.getElementById('chart-fig9-proposito'), {
     type: 'bar',
     data: {
-      labels: ['explicar temas', 'redacción', 'programación'],
+      labels: ['Explicar temas', 'Redacción', 'Programación'],
       datasets: [{ data: [93.55, 29.03, 25.81], backgroundColor: [GUINDA_OSCURO, GUINDA_MEDIO, GUINDA_CLARO], borderRadius: 6 }]
     },
-    options: baseBarOptions('para qué usan la ia', 'porcentaje (%)', '%', 110)
+    options: baseBarOptions('Para qué usan la IA', 'Porcentaje (%)', '%', 110)
   });
 
   destroyChart('fig9_conc');
   empiricalCharts.fig9_conc = new Chart(document.getElementById('chart-fig9-conciencia'), {
     type: 'bar',
     data: {
-      labels: ['conocía el impacto', 'lo intuía'],
+      labels: ['Conocía el impacto', 'Lo intuía'],
       datasets: [{ data: [67.74, 32.26], backgroundColor: [GUINDA_MEDIO, GUINDA_CLARO], borderRadius: 6 }]
     },
-    options: baseBarOptions('conciencia ambiental', 'porcentaje (%)', '%', 85)
+    options: baseBarOptions('Conciencia ambiental', 'Porcentaje (%)', '%', 85)
   });
 
   destroyChart('fig9_taller');
   empiricalCharts.fig9_taller = new Chart(document.getElementById('chart-fig9-taller'), {
     type: 'bar',
     data: {
-      labels: ['ingeniería de prompts', 'detección de errores'],
+      labels: ['Ingeniería de prompts', 'Detección de errores'],
       datasets: [{ data: [51.61, 25.81], backgroundColor: [GUINDA_OSCURO, GUINDA_CLARO], borderRadius: 6 }]
     },
-    options: baseBarOptions('prioridad de taller', 'porcentaje (%)', '%', 68)
+    options: baseBarOptions('Prioridad de taller', 'Porcentaje (%)', '%', 68)
   });
+
+  chartsRenderedOnce = true;
 }
 
 // =========================================================================
-// 6. INICIALIZACIÓN
+// 6. INICIALIZACIÓN SEGURA
 // =========================================================================
 window.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('nn-acc-label').textContent = `${mlpModel.trainAccuracy}% (semilla 42)`;
-  applyUserProfile(true);
-  updateModelCoefficients();
-  runNeuralEvaluation();
-  runEdoSimulation();
-  renderAllEmpiricalCharts();
+  try {
+    document.getElementById('nn-acc-label').textContent = `${mlpModel.trainAccuracy}% (semilla 42)`;
+    applyUserProfile(true);
+    updateModelCoefficients();
+    runNeuralEvaluation();
+    runEdoSimulation();
+  } catch (err) {
+    console.error('Error al inicializar la aplicación:', err);
+  }
 });
