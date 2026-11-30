@@ -1,1 +1,530 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Eco-Prompt MX | Viabilidad energética, financiera y social de la IA</title>
 
+  <!-- Fuentes e íconos -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  
+  <!-- Chart.js para las gráficas EDO y empíricas -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Estilos propios -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-theme="dark">
+
+  <div class="app-layout">
+    
+    <!-- ========================================== -->
+    <!-- BARRA LATERAL (Configuración + Visor NoSQL) -->
+    <!-- ========================================== -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="brand-badge">
+          <i class="fas fa-leaf"></i>
+          <span>unrc_ia_sostenible</span>
+        </div>
+        <button id="toggle-sidebar-mobile" class="icon-btn mobile-only" aria-label="Cerrar panel">
+          <i class="fas fa-times"></i>
+        </button>
+      </div>
+
+      <!-- Configuración de conexión NoSQL -->
+      <div class="sidebar-section">
+        <label class="sidebar-label" for="mongo-uri">
+          <i class="fas fa-database"></i> Conexión NoSQL (opcional)
+        </label>
+        <div class="uri-input-group">
+          <input type="text" id="mongo-uri" value="mongodb://localhost:27017/unrc_ia_sostenible" placeholder="mongodb+srv://..." />
+          <button id="btn-sync-db" title="Sincronizar estado local"><i class="fas fa-sync-alt"></i></button>
+        </div>
+        <div class="db-status-row">
+          <span class="status-dot online" id="db-status-dot"></span>
+          <span id="db-status-text">Modo local activo (esquema JSON estricto)</span>
+        </div>
+      </div>
+
+      <!-- Visor en tiempo real de colecciones -->
+      <div class="sidebar-section flex-grow">
+        <div class="visor-header">
+          <span class="sidebar-label"><i class="fas fa-code"></i> Visor de colecciones</span>
+          <select id="collection-selector" aria-label="Seleccionar colección">
+            <option value="resumen">Vista general (6 colecciones)</option>
+            <option value="estructura_prompts">estructura_prompts (6)</option>
+            <option value="modelos_ia">modelos_ia (3)</option>
+            <option value="corpus_prompts">corpus_prompts (60)</option>
+            <option value="hallazgos_encuesta_unrc">hallazgos_encuesta_unrc (31)</option>
+            <option value="simulaciones_edo">simulaciones_edo (3)</option>
+            <option value="historial_evaluaciones">historial_evaluaciones</option>
+          </select>
+        </div>
+
+        <div class="json-viewer" id="json-viewer" tabindex="0"></div>
+
+        <div class="sidebar-actions">
+          <button id="btn-export-json" class="btn-secondary small">
+            <i class="fas fa-download"></i> Exportar JSON
+          </button>
+          <button id="btn-reset-db" class="btn-secondary small danger">
+            <i class="fas fa-undo"></i> Reiniciar
+          </button>
+        </div>
+      </div>
+
+      <!-- Nota metodológica y ética -->
+      <div class="sidebar-footer">
+        <p><i class="fas fa-shield-alt"></i> Registros anonimizados mediante <strong>SHA-256</strong>. Las cifras de electricidad (kWh), carbono (kg CO₂e) y costo (MXN) son estimaciones de referencia exploratoria (<em>N</em> = 31).</p>
+      </div>
+    </aside>
+
+    <!-- ========================================== -->
+    <!-- CONTENIDO PRINCIPAL                        -->
+    <!-- ========================================== -->
+    <div class="main-wrapper">
+      
+      <!-- Encabezado institucional -->
+      <header class="top-header">
+        <div class="header-left">
+          <button id="open-sidebar-mobile" class="icon-btn mobile-only" aria-label="Abrir panel lateral">
+            <i class="fas fa-bars"></i>
+          </button>
+          <div>
+            <p class="institution-tag">Gobierno de la Ciudad de México · SECTEI · Universidad Nacional Rosario Castellanos</p>
+            <h1>Eco-Prompt MX: viabilidad energética, financiera y social de la IA</h1>
+            <div class="academic-meta">
+              <span><strong>Sede:</strong> Magdalena Contreras</span>
+              <span><strong>Carrera:</strong> Ciencia de Datos para los Negocios (grupo 402)</span>
+              <span><strong>Equipo:</strong> Giovany Morales · Ivonne Romero · Luis Flores · Aliza Ramirez</span>
+              <span><strong>Docentes:</strong> Gabriela Bailon · Miguel Evangelista · Oscar Hernandez · Miguel Maldonado · Emilio Castillo · Emma Cortes</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="header-controls">
+          <button id="btn-theme" class="icon-btn" title="Cambiar tema claro/oscuro" aria-label="Cambiar tema">
+            <i class="fas fa-sun" id="theme-icon"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Navegación por pestañas -->
+      <nav class="tabs-nav" role="tablist">
+        <button class="tab-btn active" data-tab="tab-evaluador" role="tab" aria-selected="true">
+          <i class="fas fa-brain"></i> 1. Evaluador neuronal y calculadora Eco-Prompt MX
+        </button>
+        <button class="tab-btn" data-tab="tab-edo" role="tab" aria-selected="false">
+          <i class="fas fa-chart-line"></i> 2. Proyección colectiva con EDO
+        </button>
+        <button class="tab-btn" data-tab="tab-hallazgos" role="tab" aria-selected="false">
+          <i class="fas fa-poll"></i> 3. Hallazgos empíricos (N = 31) y taller
+        </button>
+      </nav>
+
+      <!-- ==================================================== -->
+      <!-- MÓDULO 1: EVALUADOR + CALCULADORA ECO-PROMPT MX       -->
+      <!-- ==================================================== -->
+      <section id="tab-evaluador" class="tab-content active">
+        <div class="two-col-grid">
+          
+          <!-- Columna izquierda: Entrada y parámetros -->
+          <div class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-sliders-h"></i> Parámetros de consulta y prompt</h2>
+              <span class="badge">Marco PEEM + MLP</span>
+            </div>
+
+            <div class="form-group">
+              <label for="model-select">Modelo o escenario energético de IA</label>
+              <select id="model-select">
+                <option value="ligero">Modelo ligero — GPT-4o mini / Gemini Flash (escenario bajo)</option>
+                <option value="estandar" selected>Modelo estándar — GPT-4o / Gemini Pro (escenario promedio)</option>
+                <option value="pesado">Modelo pesado — o1 / o3 / generación multimedia (escenario alto)</option>
+              </select>
+            </div>
+
+            <!-- Tarjeta resumen de coeficientes del modelo -->
+            <div class="coef-box" id="model-coef-box">
+              <div class="coef-item">
+                <span class="coef-label">Consumo unitario</span>
+                <strong id="coef-wh">0.34 Wh / consulta</strong>
+              </div>
+              <div class="coef-item">
+                <span class="coef-label">Factor de emisión</span>
+                <strong>0.438 kg CO₂e / kWh</strong>
+              </div>
+              <div class="coef-item">
+                <span class="coef-label">Tarifa CFE ref.</span>
+                <strong>$3.80 MXN / kWh</strong>
+              </div>
+              <div class="coef-item">
+                <span class="coef-label">Agua conceptual</span>
+                <strong id="coef-agua">0.32 mL / consulta</strong>
+              </div>
+            </div>
+
+            <!-- Frecuencia de uso para proyección individual -->
+            <div class="usage-row">
+              <div class="form-group">
+                <label for="days-week">Días de uso / semana</label>
+                <select id="days-week">
+                  <option value="1.5">1 a 2 días (prom. 1.5)</option>
+                  <option value="3.5" selected>3 a 4 días (prom. 3.5)</option>
+                  <option value="7">Todos los días (7)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="prompts-day">Mensajes / día</label>
+                <select id="prompts-day">
+                  <option value="3">Menos de 5 (prom. 3)</option>
+                  <option value="10" selected>De 5 a 15 (prom. 10)</option>
+                  <option value="23">De 16 a 30 (prom. 23)</option>
+                  <option value="35">Más de 30 (prom. 35)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="label-with-action">
+                <label for="prompt-input">Redacta o pega tu prompt para evaluar</label>
+                <button type="button" id="btn-sample-prompt" class="link-btn">Cargar ejemplo básico</button>
+              </div>
+              <textarea id="prompt-input" rows="5" placeholder="Ejemplo: explícame qué es una ecuación diferencial ordinaria..."></textarea>
+              <div class="textarea-meta">
+                <span id="word-count">0 palabras · ~0 tokens</span>
+                <span id="detected-count">0 / 6 elementos estructurales</span>
+              </div>
+            </div>
+
+            <div class="checkbox-row">
+              <input type="checkbox" id="chk-save-db" checked />
+              <label for="chk-save-db">Guardar evaluación en <code>historial_evaluaciones</code> (NoSQL)</label>
+            </div>
+
+            <button id="btn-evaluate" class="btn-primary full-width">
+              <i class="fas fa-bolt"></i> Evaluar estructura y calcular huella
+            </button>
+          </div>
+
+          <!-- Columna derecha: Diagnóstico estructural e impacto -->
+          <div class="card">
+            <div class="card-header">
+              <h2><i class="fas fa-microchip"></i> Diagnóstico estructural y huella estimada</h2>
+              <span class="quality-pill pending" id="quality-badge">En espera de prompt</span>
+            </div>
+
+            <!-- Checklist de los 6 elementos PEEM -->
+            <div class="elements-grid" id="elements-checklist">
+              <div class="element-chip missing" data-el="verbo"><i class="fas fa-circle"></i> 1. Verbo de acción</div>
+              <div class="element-chip missing" data-el="rol"><i class="fas fa-circle"></i> 2. Rol o profesión</div>
+              <div class="element-chip missing" data-el="contexto"><i class="fas fa-circle"></i> 3. Contexto</div>
+              <div class="element-chip missing" data-el="objetivo"><i class="fas fa-circle"></i> 4. Objetivo</div>
+              <div class="element-chip missing" data-el="restricciones"><i class="fas fa-circle"></i> 5. Restricciones</div>
+              <div class="element-chip missing" data-el="formato"><i class="fas fa-circle"></i> 6. Formato de respuesta</div>
+            </div>
+
+            <!-- Tarjetas KPI de impacto (sesión + proyección anual) -->
+            <div class="kpi-grid">
+              <div class="kpi-card">
+                <span class="kpi-title">Reintentos estimados</span>
+                <div class="kpi-value" id="kpi-retries">—</div>
+                <span class="kpi-sub" id="kpi-total-queries">Consultas efectivas: —</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-title">Electricidad (sesión / anual)</span>
+                <div class="kpi-value" id="kpi-energy">—</div>
+                <span class="kpi-sub" id="kpi-energy-year">Anual (52 sem): —</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-title">Emisiones CO₂e</span>
+                <div class="kpi-value" id="kpi-co2">—</div>
+                <span class="kpi-sub" id="kpi-co2-year">Anual: —</span>
+              </div>
+              <div class="kpi-card">
+                <span class="kpi-title">Costo eléctrico (MXN)</span>
+                <div class="kpi-value" id="kpi-cost">—</div>
+                <span class="kpi-sub" id="kpi-cost-year">Anual: —</span>
+              </div>
+            </div>
+
+            <!-- Recomendaciones dinámicas -->
+            <div class="recommendations-box" id="recommendations-box">
+              <h3><i class="fas fa-lightbulb"></i> Recomendaciones de mejora</h3>
+              <ul id="recommendations-list">
+                <li>Escribe un prompt a la izquierda y presiona <strong>Evaluar estructura y calcular huella</strong> para diagnosticar los elementos faltantes.</li>
+              </ul>
+            </div>
+
+            <!-- Versión optimizada sugerida -->
+            <div class="optimized-box" id="optimized-box" style="display: none;">
+              <div class="optimized-header">
+                <h3><i class="fas fa-magic"></i> Versión optimizada sugerida (6 / 6 elementos)</h3>
+                <span class="saving-badge" id="saving-badge">Ahorro estimado: 0%</span>
+              </div>
+              <pre id="optimized-prompt-text"></pre>
+              <button id="btn-apply-optimized" class="btn-accent">
+                <i class="fas fa-check-double"></i> Aplicar prompt optimizado y reevaluar
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ==================================================== -->
+      <!-- MÓDULO 2: SIMULACIÓN CON ECUACIONES DIFERENCIALES     -->
+      <!-- ==================================================== -->
+      <section id="tab-edo" class="tab-content">
+        
+        <!-- Ecuaciones y controles -->
+        <div class="card mb-20">
+          <div class="card-header">
+            <h2><i class="fas fa-square-root-alt"></i> Sistema acoplado de ecuaciones diferenciales ordinarias (EDO)</h2>
+            <span class="badge">Integración Runge-Kutta 4 (RK4)</span>
+          </div>
+
+          <div class="edo-top-grid">
+            <!-- Fórmulas matemáticas -->
+            <div class="equations-panel">
+              <div class="eq-card">
+                <span class="eq-title">1. Crecimiento logístico de usuarios activos U(t)</span>
+                <div class="eq-math">dU / dt = r · U(t) · (1 − U(t) / K)</div>
+                <p>Modela la adopción estudiantil en el plantel Magdalena Contreras hacia la capacidad de carga <strong>K</strong>.</p>
+              </div>
+              <div class="eq-card">
+                <span class="eq-title">2. Acumulación de emisiones de carbono C(t)</span>
+                <div class="eq-math">dC / dt = [ U(t) · q · e · FE ] / 1000</div>
+                <p>Cuantifica kg CO₂e acumulados según consultas diarias <strong>q</strong>, consumo unitario <strong>e</strong> (0.34 Wh) y factor <strong>FE</strong> (0.438).</p>
+              </div>
+            </div>
+
+            <!-- Controles ajustables -->
+            <div class="edo-controls-panel">
+              <div class="edo-inputs-grid">
+                <div class="form-group">
+                  <label for="edo-k">Capacidad máxima K (estudiantes)</label>
+                  <input type="number" id="edo-k" value="1800" min="100" max="50000" step="50" />
+                </div>
+                <div class="form-group">
+                  <label for="edo-u0">Usuarios iniciales U(0)</label>
+                  <input type="number" id="edo-u0" value="450" min="10" max="10000" step="10" />
+                </div>
+                <div class="form-group">
+                  <label for="edo-months">Horizonte (meses)</label>
+                  <select id="edo-months">
+                    <option value="12">12 meses (1 año)</option>
+                    <option value="24">24 meses (2 años)</option>
+                    <option value="36" selected>36 meses (3 años)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="edo-scenarios-legend">
+                <span class="legend-tag esc1">Escenario 1 (optimizado): r = 0.0035, q = 0.72</span>
+                <span class="legend-tag esc2">Escenario 2 (habitual UNRC): r = 0.0050, q = 1.29</span>
+                <span class="legend-tag esc3">Escenario 3 (sin optimización): r = 0.0080, q = 2.50</span>
+              </div>
+
+              <div class="edo-btn-row">
+                <button id="btn-run-edo" class="btn-primary">
+                  <i class="fas fa-play"></i> Simular escenarios EDO
+                </button>
+                <button id="btn-save-edo" class="btn-secondary">
+                  <i class="fas fa-save"></i> Guardar proyección en simulaciones_edo
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dos gráficas comparativas -->
+        <div class="two-col-grid mb-20">
+          <div class="card">
+            <h3>Crecimiento logístico de usuarios activos U(t)</h3>
+            <div class="chart-container">
+              <canvas id="chart-users"></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Acumulación de emisiones de carbono C(t) [kg CO₂e]</h3>
+            <div class="chart-container">
+              <canvas id="chart-emissions"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabla comparativa de proyección -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Tabla comparativa de resultados acumulados</h3>
+            <span class="saving-badge" id="edo-reduction-badge">Reducción de impacto: —</span>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table" id="edo-results-table">
+              <thead>
+                <tr>
+                  <th>Escenario de riesgo colectivo</th>
+                  <th>Horizonte</th>
+                  <th>Usuarios activos U(t)</th>
+                  <th>Emisiones acumuladas (kg CO₂e)</th>
+                  <th>Energía acumulada (kWh)</th>
+                  <th>Costo eléctrico est. (MXN)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- Se llena dinámicamente con JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- ==================================================== -->
+      <!-- MÓDULO 3: HALLAZGOS EMPÍRICOS (N=31) Y TALLER         -->
+      <!-- ==================================================== -->
+      <section id="tab-hallazgos" class="tab-content">
+        
+        <!-- Tarjetas de indicadores agregados de la encuesta -->
+        <div class="stats-banner">
+          <div class="stat-box">
+            <span class="stat-label">Adopción habitual de IA</span>
+            <strong class="stat-num">90.32%</strong>
+            <span class="stat-detail">28 de 31 estudiantes encuestados</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">2 o más reintentos por sesión</span>
+            <strong class="stat-num">58.06%</strong>
+            <span class="stat-detail">48.39% reformula 2–3 veces; 9.68% ≥4 veces</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Sin capacitación previa</span>
+            <strong class="stat-num">67.74%</strong>
+            <span class="stat-detail">Solo 6.45% recibió formación institucional</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Disposición a optimizar prompts</span>
+            <strong class="stat-num">90.32%</strong>
+            <span class="stat-detail">74.19% en nivel máximo (5 de 5)</span>
+          </div>
+        </div>
+
+        <!-- Gráficas empíricas + Estimación anual N=31 -->
+        <div class="two-col-grid mb-20">
+          <div class="card">
+            <h3>Plataformas de IA más utilizadas (respuesta múltiple)</h3>
+            <div class="chart-container small-chart">
+              <canvas id="chart-platforms"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Huella anual agregada de la muestra (N = 31) — Eco-Prompt MX</h3>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Indicador anual (52 semanas)</th>
+                    <th>Escenario bajo (0.24 Wh)</th>
+                    <th>Escenario promedio (0.34 Wh)</th>
+                    <th>Escenario alto (0.50 Wh)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Electricidad total anual (kWh)</strong></td>
+                    <td>3.56 kWh</td>
+                    <td>5.04 kWh</td>
+                    <td>7.41 kWh</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Emisiones totales anuales (kg CO₂e)</strong></td>
+                    <td>1.56 kg</td>
+                    <td>2.21 kg</td>
+                    <td>3.25 kg</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Costo eléctrico anual (MXN)</strong></td>
+                    <td>$13.52 MXN</td>
+                    <td>$19.15 MXN</td>
+                    <td>$28.16 MXN</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Promedio individual anual (kWh)</strong></td>
+                    <td>0.11 kWh</td>
+                    <td>0.16 kWh</td>
+                    <td>0.24 kWh</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="note-text">El 54.84% de la muestra admitió haber entregado tareas generadas por IA sin cambios significativos al menos a veces, y solo el 51.61% detectó ambos errores históricos en la prueba de verificación crítica.</p>
+          </div>
+        </div>
+
+        <!-- Propuesta de intervención: Taller universitario -->
+        <div class="card">
+          <div class="card-header">
+            <h2><i class="fas fa-chalkboard-teacher"></i> Estrategia de intervención: taller universitario (120 min)</h2>
+            <span class="badge">Laboratorio de innovación social</span>
+          </div>
+          <p class="mb-15">Taller <em>"Uso responsable y eficiente de la inteligencia artificial"</em> dirigido a la comunidad de la UNRC Magdalena Contreras (51.61% solicitó ingeniería de prompts y 25.81% detección de alucinaciones):</p>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Módulo / tema</th>
+                  <th>Actividad práctica</th>
+                  <th>Duración</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>1. Introducción a la IA generativa</strong></td>
+                  <td>Explicación básica del funcionamiento estadístico y probabilístico de los LLM.</td>
+                  <td>20 min</td>
+                </tr>
+                <tr>
+                  <td><strong>2. Riesgos y limitaciones</strong></td>
+                  <td>Ejercicios prácticos de identificación de alucinaciones y errores factuales.</td>
+                  <td>25 min</td>
+                </tr>
+                <tr>
+                  <td><strong>3. Ingeniería de prompts</strong></td>
+                  <td>Redacción estructurada aplicando los 6 elementos clave (verbo, rol, contexto, objetivo, restricciones y formato).</td>
+                  <td>25 min</td>
+                </tr>
+                <tr>
+                  <td><strong>4. Verificación de información</strong></td>
+                  <td>Contraste de respuestas generadas por IA frente a fuentes académicas confiables.</td>
+                  <td>25 min</td>
+                </tr>
+                <tr>
+                  <td><strong>5. Huella ambiental y Eco-Prompt MX</strong></td>
+                  <td>Demostración en vivo del evaluador neuronal y cálculo energético y económico.</td>
+                  <td>15 min</td>
+                </tr>
+                <tr>
+                  <td><strong>6. Uso eficiente y cierre</strong></td>
+                  <td>Estrategias para reducir reintentos innecesarios y evaluación final del taller.</td>
+                  <td>10 min</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+    </div>
+  </div>
+
+  <!-- Notificación flotante (Toast) -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
