@@ -20,7 +20,6 @@
 
   --accent-primary: #9f2241;
   --accent-primary-hover: #7d1932;
-  --accent-secondary: #d46a87;
 
   --shadow-card: 0 10px 26px -6px rgba(0, 0, 0, 0.65);
   --radius-lg: 14px;
@@ -40,7 +39,6 @@ body[data-theme="light"] {
 
   --accent-primary: #8c2344;
   --accent-primary-hover: #691731;
-  --accent-secondary: #b33b5b;
 
   --shadow-card: 0 4px 18px rgba(84, 16, 38, 0.08);
 }
@@ -172,7 +170,6 @@ code, pre {
   color: #ffffff;
 }
 
-/* Pestaña desplegable: Aporta nuestro proyecto */
 .dropdown-tab {
   position: relative;
 }
@@ -296,6 +293,7 @@ code, pre {
 }
 
 .mb-20 { margin-bottom: 1.25rem; }
+.mt-20 { margin-top: 1.25rem; }
 
 .card-header {
   display: flex;
@@ -326,7 +324,7 @@ code, pre {
   margin-bottom: 0.85rem;
 }
 
-.badge, .guinda-pill {
+.badge, .guinda-pill, .saving-badge {
   font-size: 0.73rem;
   font-weight: 600;
   padding: 0.25rem 0.68rem;
@@ -362,6 +360,32 @@ select, input[type="number"], textarea {
 select:focus, input:focus, textarea:focus {
   outline: none;
   border-color: var(--guinda-claro);
+}
+
+.coef-box {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.65rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.78rem;
+  margin-bottom: 0.95rem;
+}
+
+.coef-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.coef-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.coef-item strong {
+  font-size: 0.84rem;
+  color: var(--guinda-claro);
 }
 
 .usage-row {
@@ -662,15 +686,6 @@ body[data-theme="light"] .nn-reader-output {
   color: var(--text-secondary);
 }
 
-.saving-badge {
-  font-size: 0.74rem;
-  font-weight: 700;
-  padding: 0.2rem 0.62rem;
-  border-radius: 999px;
-  background: var(--guinda-glow);
-  color: var(--guinda-claro);
-}
-
 .chart-container {
   position: relative;
   height: 310px;
@@ -828,7 +843,7 @@ body[data-theme="light"] .nn-reader-output {
   .main-wrapper {
     padding: 1rem;
   }
-  .edo-inputs-grid, .metrics-strip, .kpi-grid, .usage-row {
+  .edo-inputs-grid, .metrics-strip, .kpi-grid, .usage-row, .coef-box {
     grid-template-columns: 1fr;
   }
 }
