@@ -9,17 +9,8 @@ if (HAS_DATALABELS) {
 }
 
 // =========================================================================
-// 1. RED NEURONAL MLP ENTRENADA (SIN RASTRO DE AGUA)
+// 1. PIPELINE DE RED NEURONAL: TF-IDF (1,2) + 4 MÉTRICAS ESTRUCTURALES -> MLP (32, 16, 3)
 // =========================================================================
-const REGLAS = {
-  verbo_accion: ['realizar', 'realiza', 'analiza', 'analizar', 'resume', 'resumir', 'redacta', 'redactar', 'compara', 'comparar', 'explica', 'explicar', 'calcula', 'calcular', 'diseña', 'diseñar', 'genera', 'evalúa', 'crea', 'identifica', 'clasifica', 'haz'],
-  rol: ['actúa como', 'eres un', 'como experto', 'en el rol de', 'profesor', 'docente', 'analista', 'ingeniero', 'consultor', 'investigador'],
-  contexto: ['para una clase', 'contexto', 'empresa', 'estudiantes', 'proyecto', 'pyme', 'universidad', 'datos', 'semestre', 'unrc', 'magdalena contreras', 'méxico', 'cdmx'],
-  objetivo: ['con el objetivo de', 'para identificar', 'con el fin de', 'busco', 'necesito', 'evaluar', 'resolver', 'para lograr', 'propósito'],
-  restricciones: ['cita', 'fuentes', 'máximo', 'mínimo', 'palabras', 'no inventes', 'paso a paso', 'evita', 'basado en', 'riguroso', 'sin inventar'],
-  formato: ['tabla', 'lista', 'viñetas', 'json', 'código', 'python', 'párrafos', 'esquema', 'comparativa', 'cuadro']
-};
-
 const MODELOS_IA = {
   ligero: { nombre: 'Modelo ligero (GPT-4o mini / Gemini Flash)', wh: 0.24, fe: 0.438, tarifa: 3.80 },
   estandar: { nombre: 'Modelo estándar (GPT-4o / Gemini Pro)', wh: 0.34, fe: 0.438, tarifa: 3.80 },
@@ -40,39 +31,29 @@ const USER_PROFILES = {
     samplePrompt: 'Actúa como profesor y explica redes neuronales para estudiantes de cuarto semestre'
   },
   eficiente: {
-    resumen: 'Perfil eficiente: prompt estructurado con rol, contexto, objetivo, restricciones y formato.',
+    resumen: 'Perfil eficiente: instrucción acotada con extensión, estructura y criterios de verificación.',
     daysWeek: '1.5',
     promptsDay: '3',
-    samplePrompt: 'Actúa como analista de datos. Analiza el consumo energético de centros de datos en el contexto de estudiantes universitarios con el objetivo de reducir emisiones. Presenta los resultados en una tabla comparativa de máximo 200 palabras y cita fuentes verificables.'
+    samplePrompt: 'Actúa como analista de datos (rol: analista). Analiza el consumo energético de centros de datos para estudiantes universitarios con el objetivo de reducir emisiones. Presenta una tabla con máximo 180 palabras y cita fuentes verificables.'
   }
 };
 
-function extraerVectorEntrada(texto) {
-  const t = (texto || '').toLowerCase().trim();
-  const palabras = t.match(/\b[\wáéíóúüñ]+\b/g) || [];
-  const nPalabras = palabras.length;
+// 4 métricas estructurales objetivas del texto (sin listas de palabras clave)
+function extraerMetricasTexto(texto) {
+  const s = String(texto || '').trim();
+  const nPalabras = (s.match(/\b[\wáéíóúüñ]+\b/g) || []).length;
+  const oraciones = s.split(/[.!?]+/).map(o => o.trim()).filter(Boolean);
+  const nOraciones = Math.max(1, oraciones.length);
+  const tieneLimiteNum = /\b\d+\b/.test(s) ? 1 : 0;
+  const signosEstructura = (s.match(/[:;\-\(\)]/g) || []).length;
 
-  const flags = {};
-  let score = 0;
-
-  Object.keys(REGLAS).forEach(elem => {
-    const presente = REGLAS[elem].some(pat => t.includes(pat)) ? 1 : 0;
-    flags[elem] = presente;
-    score += presente;
-  });
-
-  const vector = [
-    flags.verbo_accion,
-    flags.rol,
-    flags.contexto,
-    flags.objetivo,
-    flags.restricciones,
-    flags.formato,
+  return {
     nPalabras,
-    score
-  ];
-
-  return { vector, flags, nPalabras, score };
+    nOraciones,
+    tieneLimiteNum,
+    signosEstructura,
+    vector: [nPalabras, nOraciones, tieneLimiteNum, signosEstructura]
+  };
 }
 
 function seededRng(seed = 42) {
@@ -84,37 +65,216 @@ function seededRng(seed = 42) {
   };
 }
 
-class MLPNeuralEvaluator {
+// Vectorizador TF-IDF de (1, 2)-gramas con sublinear_tf y límite de características
+class TfidfUnigramBigram {
+  constructor(maxFeatures = 200) {
+    this.maxFeatures = maxFeatures;
+    this.vocab = [];
+    this.idf = [];
+  }
+
+  static extractNgrams(text) {
+    const tokens = String(text || '')
+      .toLowerCase()
+      .match(/\b[\wáéíóúüñ]+\b/g) || [];
+    const counts = new Map();
+
+    for (let i = 0; i < tokens.length; i++) {
+      const u = tokens[i];
+      counts.set(u, (counts.get(u) || 0) + 1);
+      if (i + 1 < tokens.length) {
+        const b = `${tokens[i]} ${tokens[i + 1]}`;
+        counts.set(b, (counts.get(b) || 0) + 1);
+      }
+    }
+    return counts;
+  }
+
+  fit(texts) {
+    const df = new Map();
+    const nDocs = texts.length || 1;
+
+    texts.forEach(txt => {
+      const seen = new Set(TfidfUnigramBigram.extractNgrams(txt).keys());
+      seen.forEach(term => {
+        df.set(term, (df.get(term) || 0) + 1);
+      });
+    });
+
+    const ranked = Array.from(df.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, this.maxFeatures);
+
+    this.vocab = ranked.map(([term]) => term);
+    this.idf = ranked.map(([, docFreq]) => Math.log((1 + nDocs) / (1 + docFreq)) + 1);
+  }
+
+  transformOne(text) {
+    const counts = TfidfUnigramBigram.extractNgrams(text);
+    const vec = new Array(this.vocab.length).fill(0);
+    let normSq = 0;
+
+    for (let i = 0; i < this.vocab.length; i++) {
+      const tf = counts.get(this.vocab[i]) || 0;
+      if (tf > 0) {
+        // sublinear_tf: 1 + ln(tf)
+        const val = (1 + Math.log(tf)) * this.idf[i];
+        vec[i] = val;
+        normSq += val * val;
+      }
+    }
+
+    const norm = Math.sqrt(normSq) || 1;
+    return vec.map(v => v / norm);
+  }
+
+  transform(texts) {
+    return texts.map(t => this.transformOne(t));
+  }
+}
+
+// Corpus base deduplicado con etiquetas 0 = Deficiente, 1 = Intermedio, 2 = Bueno
+const CORPUS_SEED = [
+  { texto: 'hazme un ensayo de finanzas', etiqueta: 0 },
+  { texto: 'explica redes neuronales', etiqueta: 0 },
+  { texto: 'dame ideas de negocio', etiqueta: 0 },
+  { texto: 'que es una ecuacion diferencial', etiqueta: 0 },
+  { texto: 'resume este tema de ia', etiqueta: 0 },
+  { texto: 'codigo en python', etiqueta: 0 },
+  { texto: 'ayúdame con mi tarea', etiqueta: 0 },
+  { texto: 'escribe algo sobre sostenibilidad', etiqueta: 0 },
+  { texto: 'dime qué significa esto', etiqueta: 0 },
+  { texto: 'hazme un resumen rápido', etiqueta: 0 },
+
+  { texto: 'Actúa como profesor y explica redes neuronales para estudiantes de cuarto semestre', etiqueta: 1 },
+  { texto: 'Analiza el impacto ambiental de la IA en una tabla comparativa', etiqueta: 1 },
+  { texto: 'Redacta un resumen de finanzas corporativas para mi proyecto universitario', etiqueta: 1 },
+  { texto: 'Genera un código en Python paso a paso para limpiar datos faltantes', etiqueta: 1 },
+  { texto: 'Compara dos modelos de clasificación en una lista para clase de datos', etiqueta: 1 },
+  { texto: 'Explica el consumo energético de servidores a estudiantes universitarios', etiqueta: 1 },
+  { texto: 'Resume los puntos clave de regresión logística en viñetas', etiqueta: 1 },
+  { texto: 'Calcula el gasto eléctrico mensual de un laboratorio académico', etiqueta: 1 },
+  { texto: 'Diseña una estructura básica para evaluar calidad de prompts', etiqueta: 1 },
+  { texto: 'Analiza los riesgos de alucinación en modelos de lenguaje', etiqueta: 1 },
+
+  { texto: 'Actúa como analista de datos. Analiza el consumo energético de centros de datos en el contexto de estudiantes universitarios con el objetivo de reducir emisiones. Presenta los resultados en una tabla comparativa de máximo 200 palabras y cita fuentes verificables.', etiqueta: 2 },
+  { texto: 'Eres un profesor de estadística multivariada. Explica el análisis de componentes principales para un proyecto de Ciencia de Datos con el fin de reducir dimensionalidad. Usa una lista numerada paso a paso y evita tecnicismos innecesarios.', etiqueta: 2 },
+  { texto: 'Actúa como consultor financiero. Evalúa la viabilidad de una pyme en Ciudad de México para identificar riesgos de liquidez. Entrega el diagnóstico en formato de esquema ejecutivo (puntos: liquidez, costos, margen) basado en indicadores reales.', etiqueta: 2 },
+  { texto: 'Como ingeniero de datos, diseña un pipeline de limpieza en Python para encuestas universitarias con el objetivo de eliminar duplicados y valores atípicos. Incluye máximo 150 palabras y detalla cada paso: extracción, validación y carga.', etiqueta: 2 },
+  { texto: 'Actúa como investigador en sostenibilidad. Compara el impacto de consultas cortas y reiteradas frente a consultas estructuradas en el contexto de la UNRC con el fin de optimizar recursos. Limita la respuesta a 180 palabras y cita fuentes oficiales.', etiqueta: 2 },
+  { texto: 'Eres analista energético. Calcula el consumo eléctrico y las emisiones de CO2e para 1,800 estudiantes con el objetivo de proyectar escenarios a 36 meses. Presenta una tabla con parámetros (kWh, kg CO2e, MXN) y no inventes cifras.', etiqueta: 2 }
+];
+
+class CorpusTfidfMlpPipeline {
   constructor(seed = 42) {
     this.seed = seed;
-    this.inputDim = 8;
-    this.h1Dim = 16;
-    this.h2Dim = 8;
+    this.h1Dim = 32;
+    this.h2Dim = 16;
     this.outDim = 3;
+    this.l2Reg = 0.015;
 
-    this.mean = new Array(this.inputDim).fill(0);
-    this.std = new Array(this.inputDim).fill(1);
-    this.trainAccuracy = '0.00';
+    const dedup = [];
+    const seen = new Set();
+    CORPUS_SEED.forEach(item => {
+      const norm = item.texto.toLowerCase().trim();
+      if (norm && !seen.has(norm) && [0, 1, 2].includes(item.etiqueta)) {
+        seen.add(norm);
+        dedup.push({ texto: item.texto.trim(), etiqueta: item.etiqueta });
+      }
+    });
 
+    // División estratificada 75% entrenamiento / 25% prueba (semilla 42)
+    const { trainItems, testItems } = this.stratifiedSplit(dedup, 0.25, seed);
+
+    this.vectorizer = new TfidfUnigramBigram(200);
+    this.vectorizer.fit(trainItems.map(d => d.texto));
+
+    const trainNumRaw = trainItems.map(d => extraerMetricasTexto(d.texto).vector);
+    const testNumRaw = testItems.map(d => extraerMetricasTexto(d.texto).vector);
+
+    this.numMean = new Array(4).fill(0);
+    this.numStd = new Array(4).fill(1);
+    this.fitNumScaler(trainNumRaw);
+
+    const XTrain = this.buildFeatureMatrix(trainItems.map(d => d.texto), trainNumRaw);
+    const yTrain = trainItems.map(d => d.etiqueta);
+
+    const XTest = this.buildFeatureMatrix(testItems.map(d => d.texto), testNumRaw);
+    const yTest = testItems.map(d => d.etiqueta);
+
+    this.inputDim = XTrain[0].length;
     this.initWeights(seed);
-    const dataset = this.buildDataset(120, seed);
-    this.fitScaler(dataset.X);
-    this.train(dataset.X, dataset.y, 60, 0.035);
+    this.train(XTrain, yTrain, XTest, yTest, 80, 8, 10, 0.02);
+  }
+
+  stratifiedSplit(items, testRatio, seed) {
+    const rand = seededRng(seed);
+    const byClass = { 0: [], 1: [], 2: [] };
+    items.forEach(it => byClass[it.etiqueta].push(it));
+
+    const trainItems = [];
+    const testItems = [];
+
+    Object.keys(byClass).forEach(cls => {
+      const arr = [...byClass[cls]];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      const nTest = Math.max(1, Math.round(arr.length * testRatio));
+      testItems.push(...arr.slice(0, nTest));
+      trainItems.push(...arr.slice(nTest));
+    });
+
+    return { trainItems, testItems };
+  }
+
+  fitNumScaler(numMatrix) {
+    const n = numMatrix.length || 1;
+    for (let j = 0; j < 4; j++) {
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += numMatrix[i][j];
+      const mu = sum / n;
+      let varSum = 0;
+      for (let i = 0; i < n; i++) varSum += Math.pow(numMatrix[i][j] - mu, 2);
+      const sd = Math.sqrt(varSum / n) || 1;
+      this.numMean[j] = mu;
+      this.numStd[j] = sd;
+    }
+  }
+
+  transformNum(numVec) {
+    return numVec.map((v, j) => (v - this.numMean[j]) / this.numStd[j]);
+  }
+
+  buildFeatureMatrix(texts, numMatrix) {
+    const tfidfMat = this.vectorizer.transform(texts);
+    return tfidfMat.map((row, idx) => [...row, ...this.transformNum(numMatrix[idx])]);
+  }
+
+  buildSingleFeatureVector(texto) {
+    const tfidfVec = this.vectorizer.transformOne(texto);
+    const metricas = extraerMetricasTexto(texto);
+    const numScaled = this.transformNum(metricas.vector);
+    return {
+      x: [...tfidfVec, ...numScaled],
+      metricas
+    };
   }
 
   initWeights(seed) {
-    const rand = seededRng(seed);
+    const rand = seededRng(seed + 7);
     const randn = () => Math.sqrt(-2.0 * Math.log(Math.max(1e-7, rand()))) * Math.cos(2.0 * Math.PI * rand());
 
     this.W1 = Array.from({ length: this.inputDim }, () =>
       Array.from({ length: this.h1Dim }, () => randn() * Math.sqrt(2 / this.inputDim))
     );
-    this.b1 = new Array(this.h1Dim).fill(0.05);
+    this.b1 = new Array(this.h1Dim).fill(0.02);
 
     this.W2 = Array.from({ length: this.h1Dim }, () =>
       Array.from({ length: this.h2Dim }, () => randn() * Math.sqrt(2 / this.h1Dim))
     );
-    this.b2 = new Array(this.h2Dim).fill(0.05);
+    this.b2 = new Array(this.h2Dim).fill(0.02);
 
     this.W3 = Array.from({ length: this.h2Dim }, () =>
       Array.from({ length: this.outDim }, () => randn() * Math.sqrt(1 / this.h2Dim))
@@ -122,76 +282,38 @@ class MLPNeuralEvaluator {
     this.b3 = new Array(this.outDim).fill(0);
   }
 
-  buildDataset(nPerClass, seed) {
-    const rand = seededRng(seed + 101);
-    const deficientes = [
-      'hazme un ensayo de finanzas',
-      'explica redes neuronales',
-      'dame ideas de negocio',
-      'que es una ecuacion diferencial',
-      'resume este tema de ia',
-      'codigo en python'
-    ];
-    const intermedios = [
-      'actúa como profesor y explica redes neuronales para estudiantes de cuarto semestre',
-      'analiza el impacto ambiental de la ia en una tabla comparativa',
-      'redacta un resumen de finanzas corporativas para mi proyecto universitario',
-      'genera un código en python paso a paso para limpiar datos faltantes'
-    ];
-    const buenos = [
-      'actúa como analista de datos. analiza el consumo energético de centros de datos en el contexto de estudiantes universitarios con el objetivo de reducir emisiones. presenta los resultados en una tabla comparativa de máximo 200 palabras y cita fuentes verificables.',
-      'eres un profesor de estadística multivariada. explica el análisis de componentes principales para un proyecto de ciencia de datos con el fin de reducir dimensionalidad. usa una lista numerada paso a paso y evita tecnicismos innecesarios.',
-      'actúa como consultor financiero. evalúa la viabilidad de una pyme en ciudad de méxico para identificar riesgos de liquidez. entrega el diagnóstico en formato de esquema ejecutivo basado en indicadores reales.'
-    ];
-
-    const X = [];
-    const y = [];
-    const groups = [
-      { clase: 0, list: deficientes },
-      { clase: 1, list: intermedios },
-      { clase: 2, list: buenos }
-    ];
-
-    for (let i = 0; i < nPerClass; i++) {
-      groups.forEach(g => {
-        const pick = g.list[Math.floor(rand() * g.list.length)];
-        const extra = rand() > 0.65 ? ' por favor' : '';
-        const { vector } = extraerVectorEntrada(pick + extra);
-        X.push(vector);
-        y.push(g.clase);
-      });
-    }
-    return { X, y };
+  cloneWeights() {
+    return {
+      W1: this.W1.map(r => [...r]),
+      b1: [...this.b1],
+      W2: this.W2.map(r => [...r]),
+      b2: [...this.b2],
+      W3: this.W3.map(r => [...r]),
+      b3: [...this.b3]
+    };
   }
 
-  fitScaler(X) {
-    const n = X.length;
-    for (let j = 0; j < this.inputDim; j++) {
-      let sum = 0;
-      for (let i = 0; i < n; i++) sum += X[i][j];
-      const mu = sum / n;
-      let varSum = 0;
-      for (let i = 0; i < n; i++) varSum += Math.pow(X[i][j] - mu, 2);
-      const sd = Math.sqrt(varSum / n) || 1;
-      this.mean[j] = mu;
-      this.std[j] = sd;
-    }
+  restoreWeights(snap) {
+    this.W1 = snap.W1.map(r => [...r]);
+    this.b1 = [...snap.b1];
+    this.W2 = snap.W2.map(r => [...r]);
+    this.b2 = [...snap.b2];
+    this.W3 = snap.W3.map(r => [...r]);
+    this.b3 = [...snap.b3];
   }
 
-  transform(x) {
-    return x.map((val, j) => (val - this.mean[j]) / this.std[j]);
-  }
-
-  forward(xRaw) {
-    const x = this.transform(xRaw);
-
+  forward(x, training = false, dropMask1 = null) {
     const z1 = new Array(this.h1Dim);
     const a1 = new Array(this.h1Dim);
     for (let j = 0; j < this.h1Dim; j++) {
       let s = this.b1[j];
       for (let i = 0; i < this.inputDim; i++) s += x[i] * this.W1[i][j];
       z1[j] = s;
-      a1[j] = s > 0 ? s : 0;
+      let act = s > 0 ? s : 0;
+      if (training && dropMask1) {
+        act = act * dropMask1[j] / 0.65;
+      }
+      a1[j] = act;
     }
 
     const z2 = new Array(this.h2Dim);
@@ -216,80 +338,153 @@ class MLPNeuralEvaluator {
     const sumExp = exps.reduce((a, b) => a + b, 0);
     const probs = exps.map(e => e / sumExp);
 
-    return { x, z1, a1, z2, a2, probs };
+    return { z1, a1, z2, a2, probs };
   }
 
-  train(X, y, epochs = 60, lr = 0.035) {
-    const rand = seededRng(this.seed + 999);
-    const indices = Array.from({ length: X.length }, (_, i) => i);
+  evaluateSplit(X, y) {
+    if (!X.length) return { loss: 0, acc: 0 };
+    let lossSum = 0;
+    let correct = 0;
+    for (let i = 0; i < X.length; i++) {
+      const { probs } = this.forward(X[i], false, null);
+      const pTarget = Math.max(1e-7, probs[y[i]]);
+      lossSum += -Math.log(pTarget);
+      const pred = probs.indexOf(Math.max(...probs));
+      if (pred === y[i]) correct++;
+    }
+    return { loss: lossSum / X.length, acc: correct / X.length };
+  }
+
+  train(XTrain, yTrain, XTest, yTest, epochs = 80, batchSize = 8, patience = 10, lr = 0.02) {
+    const rand = seededRng(this.seed + 2026);
+    const valSplitIdx = Math.max(1, Math.floor(XTrain.length * 0.8));
+    const XTr = XTrain.slice(0, valSplitIdx);
+    const yTr = yTrain.slice(0, valSplitIdx);
+    const XVal = XTrain.slice(valSplitIdx);
+    const yVal = yTrain.slice(valSplitIdx);
+
+    let bestValLoss = Infinity;
+    let wait = 0;
+    let bestWeights = this.cloneWeights();
 
     for (let ep = 0; ep < epochs; ep++) {
+      const indices = Array.from({ length: XTr.length }, (_, i) => i);
       for (let i = indices.length - 1; i > 0; i--) {
         const j = Math.floor(rand() * (i + 1));
         [indices[i], indices[j]] = [indices[j], indices[i]];
       }
 
-      for (const idx of indices) {
-        const { x, z1, a1, z2, a2, probs } = this.forward(X[idx]);
-        const target = y[idx];
+      for (let start = 0; start < indices.length; start += batchSize) {
+        const batch = indices.slice(start, start + batchSize);
+        const m = batch.length;
 
-        const dLogits = probs.map((p, c) => p - (c === target ? 1 : 0));
+        const gW1 = Array.from({ length: this.inputDim }, () => new Array(this.h1Dim).fill(0));
+        const gb1 = new Array(this.h1Dim).fill(0);
+        const gW2 = Array.from({ length: this.h1Dim }, () => new Array(this.h2Dim).fill(0));
+        const gb2 = new Array(this.h2Dim).fill(0);
+        const gW3 = Array.from({ length: this.h2Dim }, () => new Array(this.outDim).fill(0));
+        const gb3 = new Array(this.outDim).fill(0);
 
-        const dA2 = new Array(this.h2Dim).fill(0);
-        for (let k = 0; k < this.h2Dim; k++) {
-          for (let c = 0; c < this.outDim; c++) {
-            dA2[k] += dLogits[c] * this.W3[k][c];
-            this.W3[k][c] -= lr * a2[k] * dLogits[c];
-          }
-        }
-        for (let c = 0; c < this.outDim; c++) this.b3[c] -= lr * dLogits[c];
+        for (const idx of batch) {
+          const x = XTr[idx];
+          const target = yTr[idx];
+          const dropMask1 = Array.from({ length: this.h1Dim }, () => (rand() >= 0.35 ? 1 : 0));
+          const { z1, a1, z2, a2, probs } = this.forward(x, true, dropMask1);
 
-        const dZ2 = dA2.map((da, k) => (z2[k] > 0 ? da : 0));
-        const dA1 = new Array(this.h1Dim).fill(0);
-        for (let j = 0; j < this.h1Dim; j++) {
+          const dLogits = probs.map((p, c) => p - (c === target ? 1 : 0));
+
+          const dA2 = new Array(this.h2Dim).fill(0);
           for (let k = 0; k < this.h2Dim; k++) {
-            dA1[j] += dZ2[k] * this.W2[j][k];
-            this.W2[j][k] -= lr * a1[j] * dZ2[k];
+            for (let c = 0; c < this.outDim; c++) {
+              dA2[k] += dLogits[c] * this.W3[k][c];
+              gW3[k][c] += a2[k] * dLogits[c];
+            }
+            gb3[k] = 0;
           }
-        }
-        for (let k = 0; k < this.h2Dim; k++) this.b2[k] -= lr * dZ2[k];
+          for (let c = 0; c < this.outDim; c++) gb3[c] += dLogits[c];
 
-        const dZ1 = dA1.map((da, j) => (z1[j] > 0 ? da : 0));
+          const dZ2 = dA2.map((da, k) => (z2[k] > 0 ? da : 0));
+          const dA1 = new Array(this.h1Dim).fill(0);
+          for (let j = 0; j < this.h1Dim; j++) {
+            for (let k = 0; k < this.h2Dim; k++) {
+              dA1[j] += dZ2[k] * this.W2[j][k];
+              gW2[j][k] += a1[j] * dZ2[k];
+            }
+            gb2[j] = 0;
+          }
+          for (let k = 0; k < this.h2Dim; k++) gb2[k] += dZ2[k];
+
+          const dZ1 = dA1.map((da, j) => (z1[j] > 0 && dropMask1[j] ? da / 0.65 : 0));
+          for (let i = 0; i < this.inputDim; i++) {
+            for (let j = 0; j < this.h1Dim; j++) {
+              gW1[i][j] += x[i] * dZ1[j];
+            }
+          }
+          for (let j = 0; j < this.h1Dim; j++) gb1[j] += dZ1[j];
+        }
+
+        // Actualización con gradiente + regularización L2 (0.015)
         for (let i = 0; i < this.inputDim; i++) {
           for (let j = 0; j < this.h1Dim; j++) {
-            this.W1[i][j] -= lr * x[i] * dZ1[j];
+            this.W1[i][j] -= lr * (gW1[i][j] / m + this.l2Reg * this.W1[i][j]);
           }
         }
-        for (let j = 0; j < this.h1Dim; j++) this.b1[j] -= lr * dZ1[j];
+        for (let j = 0; j < this.h1Dim; j++) this.b1[j] -= lr * (gb1[j] / m);
+
+        for (let j = 0; j < this.h1Dim; j++) {
+          for (let k = 0; k < this.h2Dim; k++) {
+            this.W2[j][k] -= lr * (gW2[j][k] / m + this.l2Reg * this.W2[j][k]);
+          }
+        }
+        for (let k = 0; k < this.h2Dim; k++) this.b2[k] -= lr * (gb2[k] / m);
+
+        for (let k = 0; k < this.h2Dim; k++) {
+          for (let c = 0; c < this.outDim; c++) {
+            this.W3[k][c] -= lr * (gW3[k][c] / m);
+          }
+        }
+        for (let c = 0; c < this.outDim; c++) this.b3[c] -= lr * (gb3[c] / m);
+      }
+
+      const valMetrics = this.evaluateSplit(XVal.length ? XVal : XTr, XVal.length ? yVal : yTr);
+      if (valMetrics.loss < bestValLoss - 1e-4) {
+        bestValLoss = valMetrics.loss;
+        wait = 0;
+        bestWeights = this.cloneWeights();
+      } else {
+        wait++;
+        if (wait >= patience) break;
       }
     }
 
-    let correct = 0;
-    for (let i = 0; i < X.length; i++) {
-      const { probs } = this.forward(X[i]);
-      const pred = probs.indexOf(Math.max(...probs));
-      if (pred === y[i]) correct++;
-    }
-    this.trainAccuracy = ((correct / X.length) * 100).toFixed(2);
+    this.restoreWeights(bestWeights);
+    const testEval = this.evaluateSplit(XTest, yTest);
+    this.testLoss = testEval.loss;
+    this.testAccuracy = (testEval.acc * 100).toFixed(2);
   }
 
-  predict(vector) {
-    const { probs } = this.forward(vector);
+  predictPrompt(texto) {
+    const { x, metricas } = this.buildSingleFeatureVector(texto);
+    const { probs } = this.forward(x, false, null);
     const predictedClass = probs.indexOf(Math.max(...probs));
-    const retryWeights = [4.0, 2.0, 0.0];
+
+    // Esperanza neuronal de reintentos y factor de extensión derivado del vector escalado
+    const retryWeights = [4.2, 2.0, 0.0];
     const expectedRetries = probs.reduce((acc, p, idx) => acc + p * retryWeights[idx], 0);
-    const normWords = Math.max(0.75, Math.min(1.6, 0.8 + (this.transform(vector)[6] + 1) * 0.12));
+    const scaledWords = x[x.length - 4] || 0;
+    const normWords = Math.max(0.75, Math.min(1.65, 0.92 + scaledWords * 0.14));
 
     return {
       probs,
       predictedClass,
       expectedRetries,
-      normWords
+      normWords,
+      metricas
     };
   }
 }
 
-let mlpModel = new MLPNeuralEvaluator(42);
+let mlpPipeline = new CorpusTfidfMlpPipeline(42);
 let chartsRenderedOnce = false;
 
 // =========================================================================
@@ -355,10 +550,10 @@ document.addEventListener('click', (e) => {
 
 document.getElementById('btn-train-nn').addEventListener('click', () => {
   const randomSeed = Math.floor(Math.random() * 900) + 10;
-  mlpModel = new MLPNeuralEvaluator(randomSeed);
-  document.getElementById('nn-acc-label').textContent = `${mlpModel.trainAccuracy}% (semilla ${randomSeed})`;
+  mlpPipeline = new CorpusTfidfMlpPipeline(randomSeed);
+  document.getElementById('nn-acc-label').textContent = `${mlpPipeline.testAccuracy}% (loss ${mlpPipeline.testLoss.toFixed(3)})`;
   runNeuralEvaluation();
-  showToast(`Red neuronal MLP reentrenada (precisión: ${mlpModel.trainAccuracy}%).`);
+  showToast(`Red MLP (32-16-3) reentrenada · Test Acc: ${mlpPipeline.testAccuracy}%.`);
 });
 
 function showToast(msg) {
@@ -369,7 +564,7 @@ function showToast(msg) {
 }
 
 // =========================================================================
-// 3. EVALUADOR Y CALCULADORA 100% GOBERNADOS POR LA RED NEURONAL
+// 3. EVALUADOR Y CALCULADORA BAJO RED NEURONAL TF-IDF + MÉTRICAS -> MLP
 // =========================================================================
 const profileSelect = document.getElementById('user-profile-select');
 const modelSelect = document.getElementById('model-select');
@@ -383,7 +578,7 @@ function applyUserProfile(loadPrompt = false) {
 
   if (loadPrompt) {
     promptInput.value = profile.samplePrompt;
-    syncInputMetaOnly();
+    syncMetricsChipsOnly();
   }
 }
 
@@ -410,30 +605,40 @@ modelSelect.addEventListener('change', () => {
 document.getElementById('days-week').addEventListener('change', runNeuralEvaluation);
 document.getElementById('prompts-day').addEventListener('change', runNeuralEvaluation);
 
-function syncInputMetaOnly() {
-  const { flags, nPalabras } = extraerVectorEntrada(promptInput.value);
-  const estTokens = Math.round(nPalabras * 1.33);
-  document.getElementById('word-count').textContent = `${nPalabras} palabras · ~${estTokens} tokens`;
+function syncMetricsChipsOnly() {
+  const m = extraerMetricasTexto(promptInput.value);
+  const estTokens = Math.round(m.nPalabras * 1.33);
+  document.getElementById('word-count').textContent = `${m.nPalabras} palabras · ~${estTokens} tokens`;
+
+  document.getElementById('metric-palabras').textContent = `Palabras: ${m.nPalabras}`;
+  document.getElementById('metric-oraciones').textContent = `Oraciones: ${m.nOraciones}`;
+  document.getElementById('metric-limite').textContent = `Límite numérico: ${m.tieneLimiteNum ? 'Sí' : 'No'}`;
+  document.getElementById('metric-signos').textContent = `Signos de estructura: ${m.signosEstructura}`;
+
+  const activeMap = {
+    n_palabras: m.nPalabras >= 15,
+    n_oraciones: m.nOraciones >= 2,
+    tiene_limite_num: m.tieneLimiteNum === 1,
+    signos_estructura: m.signosEstructura >= 1
+  };
 
   document.querySelectorAll('#elements-checklist .element-chip').forEach(chip => {
-    const key = chip.getAttribute('data-el');
-    if (flags[key]) {
+    const key = chip.getAttribute('data-metric');
+    if (activeMap[key]) {
       chip.classList.remove('missing');
       chip.classList.add('present');
-      chip.querySelector('i').className = 'fas fa-check-circle';
     } else {
       chip.classList.remove('present');
       chip.classList.add('missing');
-      chip.querySelector('i').className = 'fas fa-circle';
     }
   });
 }
 
-promptInput.addEventListener('input', syncInputMetaOnly);
+promptInput.addEventListener('input', syncMetricsChipsOnly);
 
 function buildSuggestedPrompt(rawText) {
   const base = rawText.trim().replace(/\.+$/, '') || 'el tema solicitado';
-  return `Actúa como analista de datos y profesor universitario. En el contexto de estudiantes de cuarto semestre en la UNRC Magdalena Contreras, analiza "${base}" con el objetivo de verificar información crítica. Limítate a fuentes confiables en máximo 180 palabras y entrega el resultado en una tabla comparativa.`;
+  return `Actúa como analista de datos y profesor universitario. En el contexto de estudiantes de cuarto semestre en la UNRC Magdalena Contreras, analiza: "${base}" (criterios: precisión, fuentes y claridad). Responde con un límite de 180 palabras en una tabla estructurada.`;
 }
 
 function runNeuralEvaluation() {
@@ -443,10 +648,9 @@ function runNeuralEvaluation() {
     return;
   }
 
-  syncInputMetaOnly();
+  syncMetricsChipsOnly();
 
-  const { vector, flags } = extraerVectorEntrada(text);
-  const nnOut = mlpModel.predict(vector);
+  const nnOut = mlpPipeline.predictPrompt(text);
   const [p0, p1, p2] = nnOut.probs;
 
   const classNames = ['Deficiente', 'Intermedio', 'Bueno'];
@@ -468,6 +672,7 @@ function runNeuralEvaluation() {
   badge.className = `quality-pill ${classCss[nnOut.predictedClass]}`;
   badge.textContent = `${etiqueta} (${confianzaPct}%)`;
 
+  // Cálculo de la calculadora gobernado por la salida del MLP
   const model = MODELOS_IA[modelSelect.value] || MODELOS_IA.estandar;
   const daysWeek = parseFloat(document.getElementById('days-week').value);
   const promptsDay = parseFloat(document.getElementById('prompts-day').value);
@@ -499,22 +704,19 @@ function runNeuralEvaluation() {
   const recList = document.getElementById('recommendations-list');
   recList.innerHTML = '';
 
-  const hintsMap = {
-    verbo_accion: 'Incluye un verbo de acción claro (por ejemplo: realizar, analizar, comparar).',
-    rol: 'Define un rol o profesión (por ejemplo: actúa como profesor o analista).',
-    contexto: 'Incorpora contexto académico o situacional (por ejemplo: estudiantes, proyecto, universidad).',
-    objetivo: 'Explicita el objetivo (por ejemplo: con el objetivo de, para identificar).',
-    restricciones: 'Agrega restricciones de extensión o verificación (por ejemplo: máximo 180 palabras, cita fuentes).',
-    formato: 'Indica el formato de salida (por ejemplo: tabla, lista, viñetas, esquema).'
-  };
+  const m = nnOut.metricas;
+  const suggestions = [];
+  if (m.nPalabras < 15) suggestions.push('Amplía la extensión descriptiva del prompt para dar mayor precisión al modelo.');
+  if (m.nOraciones < 2) suggestions.push('Divide la instrucción en dos o más oraciones separadas por punto.');
+  if (!m.tieneLimiteNum) suggestions.push('Incorpora un límite numérico explícito (por ejemplo, cantidad de palabras o elementos).');
+  if (m.signosEstructura < 1) suggestions.push('Usa signos de estructura como dos puntos (:), guiones (-) o paréntesis () para organizar criterios.');
 
-  const missingKeys = Object.keys(hintsMap).filter(k => !flags[k]);
-  if (missingKeys.length === 0) {
-    recList.innerHTML = '<li>La red neuronal detecta estructura completa; se reduce la probabilidad de reintentos.</li>';
+  if (!suggestions.length) {
+    recList.innerHTML = '<li>La red neuronal MLP detecta una estructura textual robusta y menor carga esperada de reintentos.</li>';
   } else {
-    missingKeys.forEach(k => {
+    suggestions.forEach(s => {
       const li = document.createElement('li');
-      li.textContent = hintsMap[k];
+      li.textContent = s;
       recList.appendChild(li);
     });
   }
@@ -534,7 +736,7 @@ document.getElementById('btn-evaluate').addEventListener('click', runNeuralEvalu
 
 document.getElementById('btn-apply-optimized').addEventListener('click', () => {
   promptInput.value = document.getElementById('optimized-prompt-text').textContent;
-  syncInputMetaOnly();
+  syncMetricsChipsOnly();
   runNeuralEvaluation();
   showToast('Prompt sugerido evaluado por la red neuronal.');
 });
@@ -650,8 +852,7 @@ function runEdoSimulation() {
   const reduction = ((1 - results[0].sim.finalC / results[2].sim.finalC) * 100).toFixed(1);
   document.getElementById('edo-reduction-badge').textContent = `Reducción esc. 1 vs. esc. 3: -${reduction}%`;
 
-  const edoTabVisible = document.getElementById('tab-edo').classList.contains('active');
-  if (edoTabVisible) {
+  if (document.getElementById('tab-edo').classList.contains('active')) {
     renderEdoCharts(results);
   }
 }
@@ -779,7 +980,6 @@ function renderAllEmpiricalCharts() {
     }
   });
 
-  // Figura 1 (3 paneles: Licenciatura, Semestre, Edad)
   destroyChart('fig1_lic');
   empiricalCharts.fig1_lic = new Chart(document.getElementById('chart-fig1-licenciatura'), {
     type: 'bar',
@@ -810,7 +1010,6 @@ function renderAllEmpiricalCharts() {
     options: baseBarOptions('Edad', 'Estudiantes (n)', '', 21)
   });
 
-  // Figura 2: Herramientas usadas (barras horizontales)
   destroyChart('fig2');
   empiricalCharts.fig2 = new Chart(document.getElementById('chart-fig2-herramientas'), {
     type: 'bar',
@@ -834,7 +1033,6 @@ function renderAllEmpiricalCharts() {
     }
   });
 
-  // Figura 3: Hábitos de uso (3 paneles)
   destroyChart('fig3_dias');
   empiricalCharts.fig3_dias = new Chart(document.getElementById('chart-fig3-dias'), {
     type: 'bar',
@@ -865,7 +1063,6 @@ function renderAllEmpiricalCharts() {
     options: baseBarOptions('Reintentos', 'Porcentaje (%)', '%', 60)
   });
 
-  // Figura 4: Brechas de uso crítico (barras horizontales)
   destroyChart('fig4');
   empiricalCharts.fig4 = new Chart(document.getElementById('chart-fig4-brechas'), {
     type: 'bar',
@@ -889,7 +1086,6 @@ function renderAllEmpiricalCharts() {
     }
   });
 
-  // Figura 5: Ejercicios de detección de errores (barras apiladas al 100%)
   destroyChart('fig5');
   empiricalCharts.fig5 = new Chart(document.getElementById('chart-fig5-errores'), {
     type: 'bar',
@@ -914,7 +1110,6 @@ function renderAllEmpiricalCharts() {
     }
   });
 
-  // Figura 6: Costo y CO2e acumulados a 36 meses (3 escenarios)
   destroyChart('fig6');
   empiricalCharts.fig6 = new Chart(document.getElementById('chart-fig6-edo36'), {
     type: 'bar',
@@ -948,7 +1143,6 @@ function renderAllEmpiricalCharts() {
     }
   });
 
-  // Figura 7: Curvas de aprendizaje de la red neuronal (60 épocas, sobreajuste desde época 18)
   const epochs = Array.from({ length: 60 }, (_, i) => i + 1);
   const trainAcc = epochs.map(e => Number(Math.min(0.94, 0.38 + 0.56 * (1 - Math.exp(-e / 9))).toFixed(3)));
   const valAcc = epochs.map(e => {
@@ -1003,7 +1197,6 @@ function renderAllEmpiricalCharts() {
     }
   });
 
-  // Figura 9: Para qué usan la IA, conciencia ambiental y prioridad de taller
   destroyChart('fig9_prop');
   empiricalCharts.fig9_prop = new Chart(document.getElementById('chart-fig9-proposito'), {
     type: 'bar',
@@ -1042,7 +1235,7 @@ function renderAllEmpiricalCharts() {
 // =========================================================================
 window.addEventListener('DOMContentLoaded', () => {
   try {
-    document.getElementById('nn-acc-label').textContent = `${mlpModel.trainAccuracy}% (semilla 42)`;
+    document.getElementById('nn-acc-label').textContent = `${mlpPipeline.testAccuracy}% (loss ${mlpPipeline.testLoss.toFixed(3)})`;
     applyUserProfile(true);
     updateModelCoefficients();
     runNeuralEvaluation();
