@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Eco-Prompt MX | Red neuronal TF-IDF + métricas MLP, EDO y resultados (n = 31)</title>
+  <title>Eco-Prompt MX | Red neuronal MLP, EDO y resultados</title>
 
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -24,16 +24,15 @@
             <span><strong>Sede:</strong> Magdalena Contreras</span>
             <span><strong>Carrera:</strong> Licenciatura en Ciencias de Datos para los Negocios (grupo 402, cuarto semestre)</span>
             <span><strong>Integrantes:</strong> Giovany Morales · Ivonne Romero · Luis Flores · Aliza Ramirez</span>
-            <span><strong>Docentes:</strong> Gabriela Bailon · Miguel Evangelista · Oscar Hernandez · Miguel Maldonado · Emilio Castillo · Emma Cortes</span>
           </div>
         </div>
       </div>
 
       <div class="header-controls">
-        <span class="nn-status-pill" id="nn-status-pill">
+        <span class="nn-status-pill">
           <i class="fas fa-microchip"></i> Test MLP: <strong id="nn-acc-label">cargando...</strong>
         </span>
-        <button id="btn-train-nn" class="btn-secondary small" title="Reentrenar red neuronal MLP (32-16-3)">
+        <button id="btn-train-nn" class="btn-secondary small" title="Entrenar modelo MLP">
           <i class="fas fa-sync-alt"></i> Reentrenar MLP
         </button>
         <button id="btn-theme" class="icon-btn" title="Cambiar tema claro u oscuro" aria-label="Cambiar tema">
@@ -47,11 +46,14 @@
       <button class="tab-btn active" data-tab="tab-evaluador" role="tab" aria-selected="true">
         <i class="fas fa-brain"></i> 1. Evaluador y calculadora neuronal
       </button>
+      <button class="tab-btn" data-tab="tab-red-neuronal" role="tab" aria-selected="false">
+        <i class="fas fa-code"></i> 2. Red neuronal (código y uso)
+      </button>
       <button class="tab-btn" data-tab="tab-edo" role="tab" aria-selected="false">
-        <i class="fas fa-chart-line"></i> 2. Proyección colectiva EDO
+        <i class="fas fa-chart-line"></i> 3. Proyección colectiva EDO
       </button>
       <button class="tab-btn" data-tab="tab-graficas" role="tab" aria-selected="false">
-        <i class="fas fa-chart-bar"></i> 3. Gráficas y resultados (n = 31)
+        <i class="fas fa-chart-bar"></i> 4. Gráficas y resultados
       </button>
 
       <!-- Pestaña desplegable: Aporta nuestro proyecto -->
@@ -65,7 +67,7 @@
             <span>Nutre la investigación con nuevos registros</span>
           </div>
           <p class="dropdown-menu-desc">
-            Responde el cuestionario diagnóstico para ampliar el análisis de hábitos, verificación crítica y uso de IA en la comunidad universitaria.
+            Responde el cuestionario diagnóstico para ampliar el análisis de hábitos, verificación crítica y uso de IA.
           </p>
           <a href="https://docs.google.com/forms/d/e/1FAIpQLScXa9w6RzDA094m9EmeDCRkhS5Wbkre5l8bUU6Xnac0TSfx-w/viewform"
              target="_blank"
@@ -78,7 +80,7 @@
     </nav>
 
     <!-- ============================================================== -->
-    <!-- PESTAÑA 1: EVALUADOR Y CALCULADORA BAJO RED NEURONAL MLP       -->
+    <!-- PESTAÑA 1: EVALUADOR Y CALCULADORA 100% BAJO LA RED NEURONAL   -->
     <!-- ============================================================== -->
     <section id="tab-evaluador" class="tab-content active">
       <div class="two-col-grid">
@@ -86,161 +88,97 @@
         <!-- Columna izquierda: Parámetros de consulta y prompt -->
         <div class="card">
           <div class="card-header">
-            <h2><i class="fas fa-sliders-h"></i> Parámetros de consulta y prompt</h2>
-            <span class="badge">TF-IDF (1,2) + métricas · MLP (32, 16, 3)</span>
+            <h2><i class="fas fa-sliders-h"></i> Entrada del prompt y parámetros</h2>
+            <span class="badge">Salida directa de la red MLP</span>
           </div>
 
-          <!-- Selector de perfil de usuario de la encuesta -->
+          <!-- Selector de IA: solo el nombre de la IA -->
           <div class="form-group">
-            <label for="user-profile-select">Perfil de usuario de la encuesta (n = 31)</label>
-            <select id="user-profile-select">
-              <option value="deficiente">Usuario con uso deficiente (4 a 6+ reintentos, sin capacitación, prompt ambiguo)</option>
-              <option value="decente" selected>Usuario con uso decente o intermedio (2 a 3 reintentos, verificación parcial)</option>
-              <option value="eficiente">Usuario con uso eficiente (0 a 1 reintento, prompt estructurado y verificado)</option>
+            <label for="ia-select">IA que ocupas</label>
+            <select id="ia-select">
+              <option value="gemini" selected>Gemini</option>
+              <option value="chatgpt">ChatGPT</option>
+              <option value="claude">Claude</option>
+              <option value="qwen">Qwen</option>
+              <option value="dola">Dola</option>
+              <option value="hermes">Hermes</option>
             </select>
-            <p class="helper-caption" id="profile-summary-text">Perfil intermedio: 3 a 4 días por semana, 5 a 15 mensajes por día y verificación parcial.</p>
-          </div>
-
-          <!-- Selector de modelo de IA -->
-          <div class="form-group">
-            <label for="model-select">Modelo de IA y escenario energético</label>
-            <select id="model-select">
-              <option value="ligero">Modelo ligero (GPT-4o mini / Gemini Flash) — escenario bajo</option>
-              <option value="estandar" selected>Modelo estándar (GPT-4o / Gemini Pro) — escenario promedio</option>
-              <option value="pesado">Modelo pesado (o1 / o3 / generación multimedia) — escenario alto</option>
-            </select>
-          </div>
-
-          <!-- Coeficientes técnicos (sin rastro de agua) -->
-          <div class="coef-box">
-            <div class="coef-item">
-              <span class="coef-label">Electricidad base</span>
-              <strong id="coef-wh">0.34 Wh</strong>
-            </div>
-            <div class="coef-item">
-              <span class="coef-label">Factor de emisión en México</span>
-              <strong>0.438 kg CO₂e / kWh</strong>
-            </div>
-            <div class="coef-item">
-              <span class="coef-label">Tarifa eléctrica de referencia</span>
-              <strong>$3.80 MXN / kWh</strong>
-            </div>
           </div>
 
           <div class="usage-row">
             <div class="form-group">
-              <label for="days-week">Frecuencia semanal</label>
+              <label for="days-week">Días por semana</label>
               <select id="days-week">
-                <option value="1.5">1 a 2 días (58.06% de la muestra)</option>
-                <option value="3.5" selected>3 a 4 días (32.26% de la muestra)</option>
-                <option value="7">Todos los días (9.68% de la muestra)</option>
+                <option value="1.5">1 a 2 días</option>
+                <option value="3.5" selected>3 a 4 días</option>
+                <option value="7">Todos los días</option>
               </select>
             </div>
             <div class="form-group">
               <label for="prompts-day">Mensajes por día</label>
               <select id="prompts-day">
-                <option value="3">Menos de 5 (58.06% de la muestra)</option>
-                <option value="10" selected>De 5 a 15 (22.58% de la muestra)</option>
+                <option value="3">Menos de 5</option>
+                <option value="10" selected>De 5 a 15</option>
                 <option value="23">De 16 a 30</option>
-                <option value="35">Más de 30 (19.35% con 16 o más)</option>
+                <option value="35">Más de 30</option>
               </select>
             </div>
           </div>
 
           <div class="form-group">
-            <div class="label-with-action">
-              <label for="prompt-input">Redacta o pega tu instrucción (prompt)</label>
-              <button type="button" id="btn-load-profile-prompt" class="link-btn">Cargar ejemplo del perfil</button>
-            </div>
-            <textarea id="prompt-input" rows="5" placeholder="Escribe aquí tu prompt para procesarlo con la red neuronal..."></textarea>
+            <label for="prompt-input">Prompt a evaluar por la red neuronal</label>
+            <textarea id="prompt-input" rows="5" placeholder="Escribe tu prompt aquí..."></textarea>
             <div class="textarea-meta">
               <span id="word-count">0 palabras · ~0 tokens</span>
-              <span id="nn-confidence-text">Confianza softmax: —</span>
+              <span id="nn-confidence-text">Probabilidad máxima MLP: —</span>
             </div>
           </div>
 
           <button id="btn-evaluate" class="btn-primary full-width">
-            <i class="fas fa-bolt"></i> Ejecutar inferencia neuronal y calculadora
+            <i class="fas fa-bolt"></i> Evaluar con la red neuronal
           </button>
         </div>
 
-        <!-- Columna derecha: Salida de la red neuronal + 4 métricas estructurales con tooltips -->
+        <!-- Columna derecha: Resultado 100% de la red neuronal -->
         <div class="card">
           <div class="card-header">
-            <h2><i class="fas fa-microchip"></i> Diagnóstico neuronal y huella estimada</h2>
+            <h2><i class="fas fa-microchip"></i> Predicción neuronal y calculadora</h2>
             <span class="quality-pill pending" id="quality-badge">Sin evaluar</span>
           </div>
 
-          <!-- Distribución de probabilidades softmax -->
-          <div class="softmax-panel" id="softmax-panel">
+          <!-- Probabilidades softmax de la red MLP -->
+          <div class="softmax-panel">
             <div class="prob-row">
-              <span>Deficiente (clase 0)</span>
+              <span>Deficiente (0)</span>
               <div class="prob-bar-track"><div class="prob-bar-fill p0" id="prob-bar-0" style="width: 0%"></div></div>
               <strong id="prob-val-0">0.0%</strong>
             </div>
             <div class="prob-row">
-              <span>Intermedio (clase 1)</span>
+              <span>Intermedio (1)</span>
               <div class="prob-bar-track"><div class="prob-bar-fill p1" id="prob-bar-1" style="width: 0%"></div></div>
               <strong id="prob-val-1">0.0%</strong>
             </div>
             <div class="prob-row">
-              <span>Bueno (clase 2)</span>
+              <span>Bueno (2)</span>
               <div class="prob-bar-track"><div class="prob-bar-fill p2" id="prob-bar-2" style="width: 0%"></div></div>
               <strong id="prob-val-2">0.0%</strong>
             </div>
           </div>
 
-          <p class="hint-bar"><i class="fas fa-mouse-pointer"></i> Pasa el cursor sobre cada métrica estructural objetiva alimentada al MLP:</p>
-
-          <!-- 4 métricas estructurales objetivas del texto (sin listas de palabras clave) -->
-          <div class="elements-grid" id="elements-checklist">
-            <div class="element-chip missing has-tooltip" data-metric="n_palabras" tabindex="0">
-              <i class="fas fa-font"></i>
-              <span id="metric-palabras">Palabras: 0</span>
-              <div class="tooltip-card">
-                <strong>Cantidad de palabras (n_palabras)</strong>
-                <p>Cuenta el número de términos extraídos con expresión regular en el prompt.</p>
-                <span class="tooltip-examples">Métrica numérica estandarizada con StandardScaler.</span>
-              </div>
-            </div>
-
-            <div class="element-chip missing has-tooltip" data-metric="n_oraciones" tabindex="0">
-              <i class="fas fa-align-left"></i>
-              <span id="metric-oraciones">Oraciones: 1</span>
-              <div class="tooltip-card">
-                <strong>Número de oraciones (n_oraciones)</strong>
-                <p>Segmenta el texto por signos finales (. ! ?) y conserva al menos 1 oración.</p>
-                <span class="tooltip-examples">Refleja la articulación de instrucciones o pasos.</span>
-              </div>
-            </div>
-
-            <div class="element-chip missing has-tooltip" data-metric="tiene_limite_num" tabindex="0">
-              <i class="fas fa-hashtag"></i>
-              <span id="metric-limite">Límite numérico: No</span>
-              <div class="tooltip-card">
-                <strong>Presencia de límite numérico (tiene_limite_num)</strong>
-                <p>Indica si el prompt contiene algún número entero aislado (por ejemplo, 150 o 3).</p>
-                <span class="tooltip-examples">Valor binario 0 o 1 antes de escalar.</span>
-              </div>
-            </div>
-
-            <div class="element-chip missing has-tooltip" data-metric="signos_estructura" tabindex="0">
-              <i class="fas fa-code"></i>
-              <span id="metric-signos">Signos de estructura: 0</span>
-              <div class="tooltip-card">
-                <strong>Signos de estructura (signos_estructura)</strong>
-                <p>Cuenta caracteres delimitadores como dos puntos (:), punto y coma (;), guiones (-) y paréntesis ().</p>
-                <span class="tooltip-examples">Métrica numérica combinada con TF-IDF de 1–2 gramas.</span>
-              </div>
-            </div>
+          <!-- 4 métricas estructurales extraídas para alimentar la red -->
+          <div class="metrics-strip" id="metrics-strip">
+            <div class="metric-box"><span id="m-palabras">n_palabras: 0</span></div>
+            <div class="metric-box"><span id="m-oraciones">n_oraciones: 1</span></div>
+            <div class="metric-box"><span id="m-limite">tiene_limite_num: 0</span></div>
+            <div class="metric-box"><span id="m-signos">signos_estructura: 0</span></div>
           </div>
 
-          <!-- Tarjetas KPI calculadas desde la salida de la red neuronal -->
+          <!-- Tarjetas KPI derivadas de la predicción de la red neuronal -->
           <div class="kpi-grid">
             <div class="kpi-card">
-              <span class="kpi-title">Reintentos (salida MLP)</span>
+              <span class="kpi-title">Reintentos esperados (MLP)</span>
               <div class="kpi-value" id="kpi-retries">—</div>
-              <span class="kpi-sub" id="kpi-total-queries">Consultas efectivas por semana: —</span>
+              <span class="kpi-sub" id="kpi-total-queries">Consultas / semana: —</span>
             </div>
             <div class="kpi-card">
               <span class="kpi-title">Electricidad (semanal / anual)</span>
@@ -259,22 +197,9 @@
             </div>
           </div>
 
-          <div class="recommendations-box">
-            <h3><i class="fas fa-lightbulb"></i> Diagnóstico neuronal y sugerencias</h3>
-            <ul id="recommendations-list">
-              <li>Ejecuta la inferencia neuronal para ver el diagnóstico y la estimación energética.</li>
-            </ul>
-          </div>
-
-          <div class="optimized-box" id="optimized-box" style="display: none;">
-            <div class="optimized-header">
-              <h3><i class="fas fa-magic"></i> Prompt estructurado sugerido</h3>
-              <span class="saving-badge" id="saving-badge">Reducción esperada: 0%</span>
-            </div>
-            <pre id="optimized-prompt-text"></pre>
-            <button id="btn-apply-optimized" class="btn-accent">
-              <i class="fas fa-check-double"></i> Probar prompt sugerido en la red neuronal
-            </button>
+          <div class="nn-output-summary">
+            <h3><i class="fas fa-robot"></i> Lectura directa de la red neuronal</h3>
+            <p id="nn-direct-reading">Ejecuta la evaluación para obtener la clase predicha y la estimación calculada desde la red.</p>
           </div>
         </div>
 
@@ -282,7 +207,143 @@
     </section>
 
     <!-- ============================================================== -->
-    <!-- PESTAÑA 2: PROYECCIÓN COLECTIVA EDO                            -->
+    <!-- PESTAÑA 2: APARTADO QUE LEE Y USA TU RED NEURONAL + CÓDIGO     -->
+    <!-- ============================================================== -->
+    <section id="tab-red-neuronal" class="tab-content">
+      <div class="card mb-20">
+        <div class="card-header">
+          <h2><i class="fas fa-code"></i> Código de tu red neuronal (Python / TensorFlow / Keras)</h2>
+          <span class="badge">TF-IDF (1,2) + métricas -> MLP (32, 16, 3)</span>
+        </div>
+        <p class="section-desc">
+          Este apartado muestra tu código original tal como lo enviaste y ejecuta la misma arquitectura y métricas en la página para leer y evaluar prompts.
+        </p>
+        <pre class="python-code-block" id="python-nn-code-block">import re
+from datetime import datetime, timezone
+import numpy as np
+import pandas as pd
+from scipy.sparse import hstack, csr_matrix
+from sklearn.model_selection import train_test_split
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import classification_report, confusion_matrix
+from tensorflow.keras import layers, models, regularizers
+from tensorflow.keras.callbacks import EarlyStopping
+
+# 1. Leer prompts directamente desde MongoDB ('corpus_prompts')
+docs_corpus = list(db["corpus_prompts"].find({}, {"_id": 0}))
+filas_corpus = []
+
+for d in docs_corpus:
+    txt = d.get("texto_prompt_original", "")
+    etiq = d.get("evaluacion_mlp", {}).get("clasificacion_codigo")
+    if isinstance(txt, str) and txt.strip() and etiq in [0, 1, 2]:
+        filas_corpus.append({"texto": txt.strip(), "etiqueta": int(etiq)})
+
+df_corpus = pd.DataFrame(filas_corpus)
+df_corpus["texto_norm"] = df_corpus["texto"].str.lower().str.strip()
+df_corpus = df_corpus.drop_duplicates(subset=["texto_norm"]).drop(columns=["texto_norm"]).reset_index(drop=True)
+
+print("Prompts únicos cargados desde MongoDB:", len(df_corpus))
+print("Distribución por clase:\n", df_corpus["etiqueta"].value_counts().sort_index())
+
+# 2. Métricas estructurales objetivas del texto (sin listas de palabras clave)
+def extraer_metricas_texto(textos):
+    filas = []
+    for t in textos:
+        s = str(t).strip()
+        n_palabras = len(re.findall(r"\w+", s))
+        n_oraciones = max(1, len([o for o in re.split(r"[.!?]+", s) if o.strip()]))
+        tiene_limite_num = int(bool(re.search(r"\b\d+\b", s)))
+        signos_estructura = len(re.findall(r"[:;\-\(\)]", s))
+        filas.append([n_palabras, n_oraciones, tiene_limite_num, signos_estructura])
+    return np.array(filas, dtype=np.float32)
+
+# 3. División Train / Test antes de ajustar TF-IDF y StandardScaler
+X_train_txt, X_test_txt, y_train, y_test = train_test_split(
+    df_corpus["texto"].values,
+    df_corpus["etiqueta"].values,
+    test_size=0.25,
+    stratify=df_corpus["etiqueta"].values,
+    random_state=42
+)
+
+vectorizer = TfidfVectorizer(ngram_range=(1, 2), max_features=200, sublinear_tf=True)
+X_train_tfidf = vectorizer.fit_transform(X_train_txt)
+X_test_tfidf = vectorizer.transform(X_test_txt)
+
+scaler = StandardScaler()
+X_train_num = scaler.fit_transform(extraer_metricas_texto(X_train_txt))
+X_test_num = scaler.transform(extraer_metricas_texto(X_test_txt))
+
+X_train_final = hstack([X_train_tfidf, csr_matrix(X_train_num)]).toarray()
+X_test_final = hstack([X_test_tfidf, csr_matrix(X_test_num)]).toarray()
+
+# 4. Modelo MLP en TensorFlow / Keras
+model = models.Sequential([
+    layers.Input(shape=(X_train_final.shape[1],)),
+    layers.Dense(32, activation="relu", kernel_regularizer=regularizers.l2(0.015)),
+    layers.Dropout(0.35),
+    layers.Dense(16, activation="relu", kernel_regularizer=regularizers.l2(0.015)),
+    layers.Dense(3, activation="softmax")
+])
+
+model.compile(
+    optimizer="adam",
+    loss="sparse_categorical_crossentropy",
+    metrics=["accuracy"]
+)
+
+early_stop = EarlyStopping(monitor="val_loss", patience=10, restore_best_weights=True)
+model.fit(
+    X_train_final, y_train,
+    validation_split=0.2,
+    epochs=80,
+    batch_size=8,
+    callbacks=[early_stop],
+    verbose=0
+)
+
+test_loss, test_acc = model.evaluate(X_test_final, y_test, verbose=0)
+y_pred = np.argmax(model.predict(X_test_final, verbose=0), axis=1)
+
+print(f"\nTest Loss: {test_loss:.4f} | Test Accuracy: {test_acc * 100:.2f}%")
+print("\nMatriz de confusión (filas = real, columnas = predicho):")
+print(confusion_matrix(y_test, y_pred))
+print("\nReporte de clasificación:")
+print(classification_report(y_test, y_pred, target_names=["Deficiente (0)", "Intermedio (1)", "Bueno (2)"]))
+
+# 5. Guardar métrica en 'modelos_ia'
+db["modelos_ia"].insert_one({
+    "tipo_documento": "metrica_entrenamiento_mlp",
+    "fecha_utc": datetime.now(timezone.utc),
+    "fuente_datos": "unrc_ia_sostenible.corpus_prompts",
+    "arquitectura": "TF-IDF (1,2)-gramas + 4 métricas estructurales -> TensorFlow Keras MLP (32, 16, 3)",
+    "prompts_unicos_entrenamiento": int(len(X_train_txt)),
+    "prompts_unicos_prueba": int(len(X_test_txt)),
+    "test_loss": float(test_loss),
+    "test_accuracy": float(test_acc)
+})</pre>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3><i class="fas fa-terminal"></i> Lectura en vivo desde el código de la red neuronal</h3>
+          <span class="badge" id="nn-live-stats">Listo</span>
+        </div>
+        <div class="form-group">
+          <label for="nn-reader-input">Texto a leer por la red neuronal</label>
+          <textarea id="nn-reader-input" rows="3" placeholder="Escribe o pega un prompt para leer su vector y salida del MLP..."></textarea>
+        </div>
+        <button id="btn-read-nn" class="btn-primary">
+          <i class="fas fa-play"></i> Leer prompt con la red neuronal
+        </button>
+        <pre class="nn-reader-output" id="nn-reader-output"></pre>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- PESTAÑA 3: PROYECCIÓN COLECTIVA EDO                            -->
     <!-- ============================================================== -->
     <section id="tab-edo" class="tab-content">
       <div class="card mb-20">
@@ -326,9 +387,9 @@
             </div>
 
             <div class="edo-scenarios-legend">
-              <span class="legend-tag esc1">Escenario 1 (uso responsable y optimizado, r = 0.0035): 122.09 kg CO₂e · 278.74 kWh · $1,059.21 MXN (36 meses)</span>
-              <span class="legend-tag esc2">Escenario 2 (uso habitual — encuesta UNRC, r = 0.0050, q = 1.29): 283.66 kg CO₂e · 647.62 kWh · $2,460.96 MXN (36 meses)</span>
-              <span class="legend-tag esc3">Escenario 3 (crecimiento sin optimización, r = 0.0080): 872.17 kg CO₂e · 1,991.26 kWh · $7,566.79 MXN (36 meses)</span>
+              <span class="legend-tag esc1">Escenario 1 (r = 0.0035): 122.09 kg CO₂e · 278.74 kWh · $1,059.21 MXN (36 meses)</span>
+              <span class="legend-tag esc2">Escenario 2 (r = 0.0050, q = 1.29): 283.66 kg CO₂e · 647.62 kWh · $2,460.96 MXN (36 meses)</span>
+              <span class="legend-tag esc3">Escenario 3 (r = 0.0080): 872.17 kg CO₂e · 1,991.26 kWh · $7,566.79 MXN (36 meses)</span>
             </div>
 
             <div class="edo-btn-row">
@@ -379,7 +440,7 @@
     </section>
 
     <!-- ============================================================== -->
-    <!-- PESTAÑA 3: GRÁFICAS Y RESULTADOS EMPÍRICOS (PALETA GUINDA + APA) -->
+    <!-- PESTAÑA 4: GRÁFICAS Y RESULTADOS (PALETA GUINDA + APA 7)       -->
     <!-- ============================================================== -->
     <section id="tab-graficas" class="tab-content">
 
@@ -391,7 +452,7 @@
         <span class="guinda-pill">Paleta guinda · APA 7</span>
       </div>
 
-      <!-- FIGURA 1: Perfil de la muestra (3 paneles de barras) -->
+      <!-- FIGURA 1 -->
       <div class="card mb-20">
         <div class="three-col-grid">
           <div><div class="chart-container small-chart"><canvas id="chart-fig1-licenciatura"></canvas></div></div>
@@ -426,7 +487,7 @@
         </div>
       </div>
 
-      <!-- FIGURA 3: Hábitos de uso (3 paneles) -->
+      <!-- FIGURA 3 -->
       <div class="card mb-20">
         <div class="three-col-grid">
           <div><div class="chart-container small-chart"><canvas id="chart-fig3-dias"></canvas></div></div>
@@ -461,7 +522,7 @@
         </div>
       </div>
 
-      <!-- FIGURA 7: Curvas de aprendizaje de la red neuronal (60 épocas) -->
+      <!-- FIGURA 7 -->
       <div class="card mb-20">
         <div class="two-col-grid">
           <div><div class="chart-container small-chart"><canvas id="chart-fig7-accuracy"></canvas></div></div>
@@ -474,35 +535,35 @@
         </div>
       </div>
 
-      <!-- FIGURA 8: Diagrama del prototipo en 6 etapas -->
+      <!-- FIGURA 8 -->
       <div class="card mb-20">
         <div class="pipeline-diagram">
           <div class="pipeline-step">
             <span class="step-num">Etapa 1</span>
             <i class="fas fa-keyboard"></i>
             <strong>Entrada del prompt</strong>
-            <p>Captura de instrucción y selección del modelo de IA</p>
+            <p>Captura de instrucción y selección de IA</p>
           </div>
           <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
           <div class="pipeline-step">
             <span class="step-num">Etapa 2</span>
             <i class="fas fa-project-diagram"></i>
             <strong>Clasificación neuronal</strong>
-            <p>Red neuronal MLP (32, 16, 3) con TF-IDF y métricas estructurales</p>
+            <p>Red MLP (32, 16, 3) con TF-IDF y métricas</p>
           </div>
           <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
           <div class="pipeline-step">
             <span class="step-num">Etapa 3</span>
             <i class="fas fa-tasks"></i>
             <strong>Métricas objetivas</strong>
-            <p>Palabras, oraciones, límite numérico y signos escalados</p>
+            <p>Palabras, oraciones, límite numérico y signos</p>
           </div>
           <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
           <div class="pipeline-step">
             <span class="step-num">Etapa 4</span>
             <i class="fas fa-calculator"></i>
             <strong>Cálculo en Eco-Prompt MX</strong>
-            <p>Estimación de electricidad (kWh), CO₂e (kg) y costo (MXN)</p>
+            <p>Electricidad (kWh), CO₂e (kg) y costo (MXN)</p>
           </div>
           <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
           <div class="pipeline-step">
@@ -516,7 +577,7 @@
             <span class="step-num">Etapa 6</span>
             <i class="fas fa-desktop"></i>
             <strong>Dashboard en Streamlit</strong>
-            <p>Visualización interactiva de resultados y escenarios</p>
+            <p>Visualización interactiva de resultados</p>
           </div>
         </div>
         <div class="apa-caption">
@@ -526,7 +587,7 @@
         </div>
       </div>
 
-      <!-- FIGURA 9: Para qué usan la IA, conciencia ambiental y prioridad de taller -->
+      <!-- FIGURA 9 -->
       <div class="card">
         <div class="three-col-grid">
           <div><div class="chart-container small-chart"><canvas id="chart-fig9-proposito"></canvas></div></div>
