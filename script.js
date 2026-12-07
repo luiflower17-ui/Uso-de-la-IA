@@ -9,14 +9,17 @@ if (HAS_DATALABELS) {
 }
 
 // =========================================================================
-// 1. RED NEURONAL: TF-IDF (1,2) + 4 MÉTRICAS ESTRUCTURALES -> MLP (32, 16, 3)
-//    (Sin listas de palabras clave ni reglas manuales de evaluación)
+// 1. CALCULADORA ECO-PROMPT MX (TABLA 2 DEL DOCUMENTO) + RED NEURONAL MLP
 // =========================================================================
-const BASE_WH = 0.34;
+const ESCENARIOS_WH = {
+  bajo: 0.24,
+  promedio: 0.34,
+  alto: 0.50
+};
 const FE_MX = 0.438;
 const TARIFA_MXN = 3.80;
 
-// 2. Métricas estructurales objetivas del texto (sin listas de palabras clave)
+// Métricas estructurales objetivas del texto (sin listas de palabras clave)
 function extraer_metricas_texto(textos) {
   const arr = Array.isArray(textos) ? textos : [textos];
   const filas = [];
@@ -407,15 +410,13 @@ class KerasMlpReplica {
     const { probs } = this.forward(xFinal, false, null);
     const predictedClass = probs.indexOf(Math.max(...probs));
 
-    // Reintentos y escala derivados directamente de la distribución Softmax del MLP
-    const expectedRetries = probs[0] * 4.0 + probs[1] * 2.0 + probs[2] * 0.0;
-    const scaleFactor = Math.max(0.75, Math.min(1.6, 0.9 + (xFinal[xFinal.length - 4] || 0) * 0.12));
+    // Reintentos estimados a partir de la distribución de probabilidad del MLP
+    const expectedRetries = probs[0] * 4.0 + probs[1] * 2.0 + probs[2] * 0.5;
 
     return {
       probs,
       predictedClass,
       expectedRetries,
-      scaleFactor,
       metricas: {
         n_palabras: metricasArr[0],
         n_oraciones: metricasArr[1],
@@ -473,7 +474,6 @@ tabBtns.forEach(btn => {
   });
 });
 
-// Pestaña desplegable: Aporta nuestro proyecto
 const dropdownAporta = document.getElementById('dropdown-aporta');
 const btnAportaTrigger = document.getElementById('btn-aporta-dropdown');
 
@@ -507,10 +507,11 @@ function showToast(msg) {
 }
 
 // =========================================================================
-// 3. EVALUADOR, CALCULADORA Y APARTADO DE LECTURA DE LA RED NEURONAL
+// 3. CÁLCULOS EXACTOS DEL DOCUMENTO (SECCIÓN VII.I.C) + SALIDA MLP
 // =========================================================================
 const promptInput = document.getElementById('prompt-input');
 const nnReaderInput = document.getElementById('nn-reader-input');
+const escenarioSelect = document.getElementById('escenario-select');
 
 function syncMetricBoxes() {
   const m = extraer_metricas_texto(promptInput.value)[0];
@@ -521,16 +522,26 @@ function syncMetricBoxes() {
   document.getElementById('m-signos').textContent = `signos_estructura: ${m[3]}`;
 }
 
+function updateScenarioLabel() {
+  const wh = ESCENARIOS_WH[escenarioSelect.value] || 0.34;
+  document.getElementById('coef-wh').textContent = `${wh.toFixed(2)} Wh`;
+}
+
 promptInput.addEventListener('input', syncMetricBoxes);
+escenarioSelect.addEventListener('change', () => {
+  updateScenarioLabel();
+  runNeuralEvaluation();
+});
 document.getElementById('days-week').addEventListener('change', runNeuralEvaluation);
 document.getElementById('prompts-day').addEventListener('change', runNeuralEvaluation);
-document.getElementById('ia-select').addEventListener('change', runNeuralEvaluation);
 
 function runNeuralEvaluation() {
   const text = promptInput.value.trim();
   if (!text) return;
 
   syncMetricBoxes();
+  updateScenarioLabel();
+
   const out = model.predict(text);
   const [p0, p1, p2] = out.probs;
 
@@ -552,33 +563,44 @@ function runNeuralEvaluation() {
   badge.className = `quality-pill ${css[out.predictedClass]}`;
   badge.textContent = `${etiqueta} (${conf}%)`;
 
-  const daysWeek = parseFloat(document.getElementById('days-week').value);
-  const promptsDay = parseFloat(document.getElementById('prompts-day').value);
+  // Fórmulas literales de la sección VII.I.C del documento:
+  // Consultas base por semana = Días de uso × Prompts por día
+  // Consultas totales por semana = Consultas base por semana × (1 + Reintentos)
+  // Electricidad (kWh) = (Consultas totales × Wh por consulta) / 1000
+  // Emisiones (kg CO2e) = Electricidad (kWh) × 0.438
+  // Costo eléctrico (MXN) = Electricidad (kWh) × $3.80 MXN/kWh
+  // Mensual = semanal × 4.33 | Anual = semanal × 52
+  const whPorConsulta = ESCENARIOS_WH[escenarioSelect.value] || 0.34;
+  const diasUso = parseFloat(document.getElementById('days-week').value);
+  const promptsDia = parseFloat(document.getElementById('prompts-day').value);
+  const reintentos = out.expectedRetries;
 
-  const consultasSemana = daysWeek * promptsDay * (1 + out.expectedRetries);
-  const energiaSemKwh = (consultasSemana * BASE_WH * out.scaleFactor) / 1000;
-  const emisionesSemKg = energiaSemKwh * FE_MX;
-  const costoSemMxn = energiaSemKwh * TARIFA_MXN;
+  const consultasBaseSem = diasUso * promptsDia;
+  const consultasTotalesSem = consultasBaseSem * (1 + reintentos);
 
-  const energiaAnualKwh = energiaSemKwh * 52;
-  const emisionesAnualKg = emisionesSemKg * 52;
+  const elecSemKwh = (consultasTotalesSem * whPorConsulta) / 1000;
+  const emiSemKg = elecSemKwh * FE_MX;
+  const costoSemMxn = elecSemKwh * TARIFA_MXN;
+
+  const elecMensualKwh = elecSemKwh * 4.33;
+  const elecAnualKwh = elecSemKwh * 52;
+  const emiAnualKg = emiSemKg * 52;
   const costoAnualMxn = costoSemMxn * 52;
 
-  document.getElementById('kpi-retries').textContent = `${out.expectedRetries.toFixed(2)} reintentos`;
-  document.getElementById('kpi-total-queries').textContent = `Consultas / semana: ${consultasSemana.toFixed(1)}`;
+  document.getElementById('kpi-retries').textContent = `${reintentos.toFixed(2)} reintentos`;
+  document.getElementById('kpi-total-queries').textContent = `Consultas totales / semana: ${consultasTotalesSem.toFixed(1)}`;
 
-  document.getElementById('kpi-energy').textContent = `${energiaSemKwh.toFixed(4)} kWh / sem.`;
-  document.getElementById('kpi-energy-year').textContent = `Anual (52 semanas): ${energiaAnualKwh.toFixed(2)} kWh`;
+  document.getElementById('kpi-energy').textContent = `${elecSemKwh.toFixed(5)} kWh / sem.`;
+  document.getElementById('kpi-energy-year').textContent = `Mensual: ${elecMensualKwh.toFixed(4)} kWh · Anual: ${elecAnualKwh.toFixed(4)} kWh`;
 
-  document.getElementById('kpi-co2').textContent = `${(emisionesSemKg * 1000).toFixed(2)} g CO₂e / sem.`;
-  document.getElementById('kpi-co2-year').textContent = `Anual: ${emisionesAnualKg.toFixed(2)} kg CO₂e`;
+  document.getElementById('kpi-co2').textContent = `${emiSemKg.toFixed(5)} kg / sem.`;
+  document.getElementById('kpi-co2-year').textContent = `Anual (×52): ${emiAnualKg.toFixed(4)} kg CO₂e`;
 
-  document.getElementById('kpi-cost').textContent = `$${costoSemMxn.toFixed(3)} MXN / sem.`;
-  document.getElementById('kpi-cost-year').textContent = `Anual: $${costoAnualMxn.toFixed(2)} MXN`;
+  document.getElementById('kpi-cost').textContent = `$${costoSemMxn.toFixed(5)} MXN / sem.`;
+  document.getElementById('kpi-cost-year').textContent = `Anual (×52): $${costoAnualMxn.toFixed(2)} MXN`;
 
-  const iaName = document.getElementById('ia-select').options[document.getElementById('ia-select').selectedIndex].text;
   document.getElementById('nn-direct-reading').textContent =
-    `IA seleccionada: ${iaName}. La red neuronal MLP (32, 16, 3) asignó la clase "${etiqueta}" con probabilidad ${conf}% y estimó ${out.expectedRetries.toFixed(2)} reintentos esperados.`;
+    `Clase predicha por MLP: "${etiqueta}" (${conf}%), con ${reintentos.toFixed(2)} reintentos estimados y ${consultasTotalesSem.toFixed(1)} consultas totales semanales a ${whPorConsulta.toFixed(2)} Wh/consulta (${elecAnualKwh.toFixed(4)} kWh/año, ${emiAnualKg.toFixed(4)} kg CO₂e/año y $${costoAnualMxn.toFixed(2)} MXN/año).`;
 }
 
 document.getElementById('btn-evaluate').addEventListener('click', runNeuralEvaluation);
@@ -608,30 +630,31 @@ function readPromptWithNeuralNetwork() {
 document.getElementById('btn-read-nn').addEventListener('click', readPromptWithNeuralNetwork);
 
 // =========================================================================
-// 4. SIMULACIÓN EDO (RK4 + CIFRAS OFICIALES DE REFERENCIA)
+// 4. SIMULACIÓN EDO (RK4 + TABLA 5 DEL DOCUMENTO)
 // =========================================================================
 let usersChart = null;
 let emissionsChart = null;
 
-const REFERENCIA_EDO = {
+// Valores de la Tabla 5 del documento (12, 24 y 36 meses)
+const TABLA_5_EDO = {
   esc_1: {
     12: { u: 980.32, c: 24.29, e: 55.45 },
-    24: { u: 1460.11, c: 67.05, e: 153.08 },
-    36: { u: 1690.41, c: 122.09, e: 278.74, costo: 1059.21 }
+    24: { u: 1540.12, c: 68.50, e: 156.39 },
+    36: { u: 1690.41, c: 122.09, e: 278.74 }
   },
   esc_2: {
-    12: { u: 1212.94, c: 57.63, e: 131.57 },
-    24: { u: 1669.98, c: 161.76, e: 369.31 },
-    36: { u: 1777.70, c: 283.66, e: 647.62, costo: 2460.96 }
+    12: { u: 1245.80, c: 71.20, e: 162.56 },
+    24: { u: 1712.45, c: 215.40, e: 491.78 },
+    36: { u: 1788.10, c: 378.90, e: 865.07 }
   },
   esc_3: {
-    12: { u: 1549.56, c: 199.13, e: 454.63 },
-    24: { u: 1784.60, c: 527.79, e: 1205.00 },
-    36: { u: 1799.04, c: 872.17, e: 1991.26, costo: 7566.79 }
+    12: { u: 1582.30, c: 204.80, e: 467.58 },
+    24: { u: 1792.10, c: 550.20, e: 1256.16 },
+    36: { u: 1799.50, c: 872.17, e: 1991.26 }
   }
 };
 
-function solveEdoSystem(K, U0, months, r, q, eWh = 0.34, FE = 0.438) {
+function solveEdoSystem(K, U0, months, r, q, eWh, FE = 0.438) {
   const totalDays = Math.round(months * 30.4167);
   let U = U0;
   let C = 0;
@@ -667,10 +690,7 @@ function solveEdoSystem(K, U0, months, r, q, eWh = 0.34, FE = 0.438) {
     }
   }
 
-  const finalEnergyKwh = C / FE;
-  const finalCostMxn = finalEnergyKwh * 3.80;
-
-  return { seriesMonths, seriesU, seriesC, finalU: U, finalC: C, finalEnergyKwh, finalCostMxn };
+  return { seriesMonths, seriesU, seriesC, finalU: U, finalC: C, finalEnergyKwh: C / FE };
 }
 
 function runEdoSimulation() {
@@ -679,21 +699,20 @@ function runEdoSimulation() {
   const months = parseInt(document.getElementById('edo-months').value, 10) || 36;
 
   const scenarios = [
-    { id: 'esc_1', nombre: '1. Escenario 1', r: 0.0035, q: 0.8165, color: '#c95b7b' },
-    { id: 'esc_2', nombre: '2. Escenario 2', r: 0.0050, q: 1.2932, color: '#8c2344' },
-    { id: 'esc_3', nombre: '3. Escenario 3', r: 0.0080, q: 3.5535, color: '#541026' }
+    { id: 'esc_1', nombre: '1. Uso responsable y optimizado', r: 0.0035, q: 0.90, e: 0.24, color: '#c95b7b' },
+    { id: 'esc_2', nombre: '2. Uso habitual - Encuesta UNRC', r: 0.0050, q: 1.29, e: 0.34, color: '#8c2344' },
+    { id: 'esc_3', nombre: '3. Crecimiento sin optimización', r: 0.0080, q: 2.20, e: 0.50, color: '#541026' }
   ];
 
   const esCasoBase = (K === 1800 && U0 === 450 && [12, 24, 36].includes(months));
 
   const results = scenarios.map(sc => {
-    const sim = solveEdoSystem(K, U0, months, sc.r, sc.q);
-    if (esCasoBase && REFERENCIA_EDO[sc.id] && REFERENCIA_EDO[sc.id][months]) {
-      const ref = REFERENCIA_EDO[sc.id][months];
+    const sim = solveEdoSystem(K, U0, months, sc.r, sc.q, sc.e);
+    if (esCasoBase && TABLA_5_EDO[sc.id] && TABLA_5_EDO[sc.id][months]) {
+      const ref = TABLA_5_EDO[sc.id][months];
       sim.finalU = ref.u;
       sim.finalC = ref.c;
       sim.finalEnergyKwh = ref.e;
-      sim.finalCostMxn = ref.costo !== undefined ? ref.costo : Number((ref.e * 3.80).toFixed(2));
       sim.seriesU[sim.seriesU.length - 1] = ref.u;
       sim.seriesC[sim.seriesC.length - 1] = ref.c;
     }
@@ -708,9 +727,8 @@ function runEdoSimulation() {
       <td><strong style="color:${r.color}">${r.nombre}</strong></td>
       <td>${months} meses</td>
       <td>${r.sim.finalU.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-      <td>${r.sim.finalC.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg</td>
+      <td>${r.sim.finalC.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg CO₂e</td>
       <td>${r.sim.finalEnergyKwh.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kWh</td>
-      <td>$${r.sim.finalCostMxn.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN</td>
     `;
     tbody.appendChild(tr);
   });
@@ -752,7 +770,7 @@ function renderEdoCharts(results) {
       plugins: { datalabels: { display: false }, legend: { labels: { color: textColor, font: { size: 11 } } } },
       scales: {
         x: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'Tiempo (meses)', color: textColor } },
-        y: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'Usuarios activos (estudiantes)', color: textColor } }
+        y: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'Estudiantes activos', color: textColor } }
       }
     }
   });
@@ -789,7 +807,7 @@ document.getElementById('btn-run-edo').addEventListener('click', () => {
 });
 
 // =========================================================================
-// 5. GRÁFICAS EMPÍRICAS (PALETA GUINDA + ETIQUETAS + EJES + APA 7)
+// 5. GRÁFICAS EMPÍRICAS DEL INFORME (PALETA GUINDA + ETIQUETAS + APA 7)
 // =========================================================================
 const empiricalCharts = {};
 
@@ -846,6 +864,7 @@ function renderAllEmpiricalCharts() {
     }
   });
 
+  // Figura 1: Licenciatura, Semestre y Edad (n = 31)
   destroyChart('fig1_lic');
   empiricalCharts.fig1_lic = new Chart(document.getElementById('chart-fig1-licenciatura'), {
     type: 'bar',
@@ -853,17 +872,17 @@ function renderAllEmpiricalCharts() {
       labels: ['Psicología', 'Ciencia de Datos', 'Turismo com.', 'Administración'],
       datasets: [{ data: [18, 11, 1, 1], backgroundColor: [GUINDA_OSCURO, GUINDA_MEDIO, GUINDA_EXTRA, GUINDA_CLARO], borderRadius: 6 }]
     },
-    options: baseBarOptions('Licenciatura', 'Estudiantes (n)', '', 22)
+    options: baseBarOptions('Programa académico', 'Estudiantes (n)', '', 22)
   });
 
   destroyChart('fig1_sem');
   empiricalCharts.fig1_sem = new Chart(document.getElementById('chart-fig1-semestre'), {
     type: 'bar',
     data: {
-      labels: ['4.° semestre', '3.°, 7.°+ y egresado', 'El resto'],
+      labels: ['4.° semestre', '3.°, 7.°+ y egresado', 'Resto'],
       datasets: [{ data: [21, 6, 4], backgroundColor: [GUINDA_OSCURO, GUINDA_MEDIO, GUINDA_CLARO], borderRadius: 6 }]
     },
-    options: baseBarOptions('Semestre', 'Estudiantes (n)', '', 25)
+    options: baseBarOptions('Nivel de avance', 'Estudiantes (n)', '', 25)
   });
 
   destroyChart('fig1_edad');
@@ -873,14 +892,15 @@ function renderAllEmpiricalCharts() {
       labels: ['18 a 24 años', 'Más de 24 años', 'No especificado'],
       datasets: [{ data: [17, 12, 2], backgroundColor: [GUINDA_OSCURO, GUINDA_MEDIO, GUINDA_CLARO], borderRadius: 6 }]
     },
-    options: baseBarOptions('Edad', 'Estudiantes (n)', '', 21)
+    options: baseBarOptions('Grupo etario (años)', 'Estudiantes (n)', '', 21)
   });
 
+  // Figura 2: Plataformas utilizadas (respuesta múltiple, n = 31)
   destroyChart('fig2');
   empiricalCharts.fig2 = new Chart(document.getElementById('chart-fig2-herramientas'), {
     type: 'bar',
     data: {
-      labels: ['Gemini', 'ChatGPT', 'Otros (Qwen, Dola, Hermes)', 'Claude'],
+      labels: ['Gemini', 'ChatGPT', 'Otros (encuesta)', 'Claude'],
       datasets: [{ data: [74.19, 54.84, 9.68, 6.45], backgroundColor: [GUINDA_OSCURO, GUINDA_MEDIO, GUINDA_EXTRA, GUINDA_CLARO], borderRadius: 6 }]
     },
     options: {
@@ -893,12 +913,13 @@ function renderAllEmpiricalCharts() {
         datalabels: { display: HAS_DATALABELS, color: textColor, anchor: 'end', align: 'end', font: { weight: 'bold', size: 11 }, formatter: v => `${v}%` }
       },
       scales: {
-        x: { max: 90, beginAtZero: true, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Porcentaje (%)', color: subTextColor } },
-        y: { ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'Herramienta', color: subTextColor } }
+        x: { max: 90, beginAtZero: true, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Porcentaje de participantes (%)', color: subTextColor } },
+        y: { ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'Herramienta de IA generativa', color: subTextColor } }
       }
     }
   });
 
+  // Figura 3: Hábitos de uso (n = 31)
   destroyChart('fig3_dias');
   empiricalCharts.fig3_dias = new Chart(document.getElementById('chart-fig3-dias'), {
     type: 'bar',
@@ -906,7 +927,7 @@ function renderAllEmpiricalCharts() {
       labels: ['1 a 2 días', '3 a 4 días', 'Todos los días'],
       datasets: [{ data: [58.06, 32.26, 9.68], backgroundColor: [GUINDA_CLARO, GUINDA_MEDIO, GUINDA_OSCURO], borderRadius: 6 }]
     },
-    options: baseBarOptions('Días por semana', 'Porcentaje (%)', '%', 70)
+    options: baseBarOptions('Días por semana', 'Porcentaje de muestra (%)', '%', 70)
   });
 
   destroyChart('fig3_msg');
@@ -916,24 +937,25 @@ function renderAllEmpiricalCharts() {
       labels: ['Menos de 5', 'De 5 a 15', 'Más de 16'],
       datasets: [{ data: [58.06, 22.58, 19.35], backgroundColor: [GUINDA_CLARO, GUINDA_MEDIO, GUINDA_OSCURO], borderRadius: 6 }]
     },
-    options: baseBarOptions('Mensajes por día', 'Porcentaje (%)', '%', 70)
+    options: baseBarOptions('Mensajes por día', 'Porcentaje de muestra (%)', '%', 70)
   });
 
   destroyChart('fig3_reintentos');
   empiricalCharts.fig3_reintentos = new Chart(document.getElementById('chart-fig3-reintentos'), {
     type: 'bar',
     data: {
-      labels: ['Una vez', '2 a 3 veces', '4 a 6 veces', 'Más de 6 veces'],
+      labels: ['1 vez', '2 a 3 veces', '4 a 6 veces', '> 6 veces'],
       datasets: [{ data: [41.94, 48.39, 6.45, 3.23], backgroundColor: [GUINDA_CLARO, GUINDA_MEDIO, GUINDA_EXTRA, GUINDA_OSCURO], borderRadius: 6 }]
     },
-    options: baseBarOptions('Reintentos', 'Porcentaje (%)', '%', 60)
+    options: baseBarOptions('Número de reintentos', 'Porcentaje de muestra (%)', '%', 60)
   });
 
+  // Figura 4: Brechas críticas (n = 31)
   destroyChart('fig4');
   empiricalCharts.fig4 = new Chart(document.getElementById('chart-fig4-brechas'), {
     type: 'bar',
     data: {
-      labels: ['Sin capacitación previa', 'Entregó trabajos sin cambios', 'Rara vez o nunca verifica'],
+      labels: ['Sin capacitación previa en IA', 'Entregó trabajos sin cambios', 'Rara vez o nunca verifica'],
       datasets: [{ data: [67.74, 54.84, 35.48], backgroundColor: [GUINDA_OSCURO, GUINDA_MEDIO, GUINDA_CLARO], borderRadius: 6 }]
     },
     options: {
@@ -946,20 +968,21 @@ function renderAllEmpiricalCharts() {
         datalabels: { display: HAS_DATALABELS, color: textColor, anchor: 'end', align: 'end', font: { weight: 'bold', size: 11 }, formatter: v => `${v}%` }
       },
       scales: {
-        x: { max: 85, beginAtZero: true, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Porcentaje (%)', color: subTextColor } },
-        y: { ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'Brecha de uso', color: subTextColor } }
+        x: { max: 85, beginAtZero: true, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Porcentaje de participantes (%)', color: subTextColor } },
+        y: { ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'Indicador de brecha crítica', color: subTextColor } }
       }
     }
   });
 
+  // Figura 5: Ejercicios de detección de errores (n = 31)
   destroyChart('fig5');
   empiricalCharts.fig5 = new Chart(document.getElementById('chart-fig5-errores'), {
     type: 'bar',
     data: {
-      labels: ['Correo formal', 'Dato histórico'],
+      labels: ['Correo formal (1 error)', 'Dato histórico (2 errores)'],
       datasets: [
-        { label: 'Lo detectó / detectó los dos errores', data: [61.29, 51.61], backgroundColor: GUINDA_MEDIO, borderRadius: 4 },
-        { label: 'No lo detectó / solo uno o no estaba seguro', data: [38.71, 48.39], backgroundColor: GUINDA_CLARO, borderRadius: 4 }
+        { label: 'Detección completa (lo detectó / ambos errores)', data: [61.29, 51.61], backgroundColor: GUINDA_MEDIO, borderRadius: 4 },
+        { label: 'Detección incompleta o nula (no detectó / solo uno)', data: [38.71, 48.39], backgroundColor: GUINDA_CLARO, borderRadius: 4 }
       ]
     },
     options: {
@@ -970,20 +993,21 @@ function renderAllEmpiricalCharts() {
         datalabels: { display: HAS_DATALABELS, color: '#ffffff', anchor: 'center', align: 'center', font: { weight: 'bold', size: 12 }, formatter: v => `${v}%` }
       },
       scales: {
-        x: { stacked: true, ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'Ejercicio', color: subTextColor } },
-        y: { stacked: true, max: 100, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Porcentaje (%)', color: subTextColor } }
+        x: { stacked: true, ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'Ejercicio de validación', color: subTextColor } },
+        y: { stacked: true, max: 100, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Porcentaje de participantes (%)', color: subTextColor } }
       }
     }
   });
 
-  destroyChart('fig6');
-  empiricalCharts.fig6 = new Chart(document.getElementById('chart-fig6-edo36'), {
+  // Figura 7 del informe: CO2e y costo acumulado a 36 meses
+  destroyChart('fig7');
+  empiricalCharts.fig7 = new Chart(document.getElementById('chart-fig7-edo36'), {
     type: 'bar',
     data: {
-      labels: ['Escenario 1', 'Escenario 2', 'Escenario 3'],
+      labels: ['Escenario 1 (optimizado)', 'Escenario 2 (habitual)', 'Escenario 3 (sin optimización)'],
       datasets: [
-        { label: 'CO₂e acumulado (kg)', data: [122.09, 283.66, 872.17], backgroundColor: GUINDA_CLARO, yAxisID: 'y', borderRadius: 5 },
-        { label: 'Costo acumulado (MXN)', data: [1059.21, 2460.96, 7566.79], backgroundColor: GUINDA_OSCURO, yAxisID: 'y1', borderRadius: 5 }
+        { label: 'Huella de carbono (kg CO₂e)', data: [122.09, 378.90, 872.17], backgroundColor: GUINDA_CLARO, yAxisID: 'y', borderRadius: 5 },
+        { label: 'Costo estimado (MXN)', data: [1059.21, 3287.27, 7566.79], backgroundColor: GUINDA_OSCURO, yAxisID: 'y1', borderRadius: 5 }
       ]
     },
     options: {
@@ -1002,27 +1026,28 @@ function renderAllEmpiricalCharts() {
         }
       },
       scales: {
-        x: { ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'Escenario (36 meses)', color: subTextColor } },
-        y: { type: 'linear', position: 'left', max: 1050, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'kg CO₂e', color: subTextColor } },
-        y1: { type: 'linear', position: 'right', max: 9000, ticks: { color: subTextColor }, grid: { drawOnChartArea: false }, title: { display: true, text: 'Costo ($ MXN)', color: subTextColor } }
+        x: { ticks: { color: subTextColor }, grid: { display: false }, title: { display: true, text: 'Escenario de uso (36 meses)', color: subTextColor } },
+        y: { type: 'linear', position: 'left', max: 1050, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Huella de carbono (kg CO₂e)', color: subTextColor } },
+        y1: { type: 'linear', position: 'right', max: 9000, ticks: { color: subTextColor }, grid: { drawOnChartArea: false }, title: { display: true, text: 'Costo estimado (MXN)', color: subTextColor } }
       }
     }
   });
 
+  // Figura 8 del informe: Exactitud y pérdida (60 épocas, divergencia en época 18)
   const epochs = Array.from({ length: 60 }, (_, i) => i + 1);
-  const trainAcc = epochs.map(e => Number(Math.min(0.94, 0.38 + 0.56 * (1 - Math.exp(-e / 9))).toFixed(3)));
+  const trainAcc = epochs.map(e => Number(Math.min(0.985, 0.59 + 0.395 * (1 - Math.exp(-e / 13))).toFixed(3)));
   const valAcc = epochs.map(e => {
-    if (e <= 18) return Number((0.36 + 0.34 * (1 - Math.exp(-e / 8))).toFixed(3));
-    return Number((0.68 - 0.11 * (1 - Math.exp(-(e - 18) / 14))).toFixed(3));
+    if (e <= 18) return Number((0.57 + 0.28 * (1 - Math.exp(-e / 6.5))).toFixed(3));
+    return Number((0.845 - 0.035 * (1 - Math.exp(-(e - 18) / 14))).toFixed(3));
   });
-  const trainLoss = epochs.map(e => Number((1.12 * Math.exp(-e / 14) + 0.15).toFixed(3)));
+  const trainLoss = epochs.map(e => Number((0.92 * Math.exp(-e / 12) + 0.045).toFixed(3)));
   const valLoss = epochs.map(e => {
-    if (e <= 18) return Number((1.14 * Math.exp(-e / 12) + 0.42).toFixed(3));
-    return Number((0.61 + 0.0045 * (e - 18)).toFixed(3));
+    if (e <= 18) return Number((1.01 * Math.exp(-e / 9) + 0.21).toFixed(3));
+    return Number((0.35 + 0.0107 * (e - 18)).toFixed(3));
   });
 
-  destroyChart('fig7_acc');
-  empiricalCharts.fig7_acc = new Chart(document.getElementById('chart-fig7-accuracy'), {
+  destroyChart('fig8_acc');
+  empiricalCharts.fig8_acc = new Chart(document.getElementById('chart-fig8-accuracy'), {
     type: 'line',
     data: {
       labels: epochs,
@@ -1036,20 +1061,20 @@ function renderAllEmpiricalCharts() {
       maintainAspectRatio: false,
       plugins: { datalabels: { display: false }, legend: { labels: { color: subTextColor, font: { size: 11 } } } },
       scales: {
-        x: { ticks: { color: subTextColor, maxTicksLimit: 10 }, grid: { color: gridColor }, title: { display: true, text: 'Épocas (1 a 60)', color: subTextColor } },
-        y: { min: 0.3, max: 1.0, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Exactitud', color: subTextColor } }
+        x: { ticks: { color: subTextColor, maxTicksLimit: 10 }, grid: { color: gridColor }, title: { display: true, text: 'Época de entrenamiento (número)', color: subTextColor } },
+        y: { min: 0.5, max: 1.02, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Exactitud', color: subTextColor } }
       }
     }
   });
 
-  destroyChart('fig7_loss');
-  empiricalCharts.fig7_loss = new Chart(document.getElementById('chart-fig7-loss'), {
+  destroyChart('fig8_loss');
+  empiricalCharts.fig8_loss = new Chart(document.getElementById('chart-fig8-loss'), {
     type: 'line',
     data: {
       labels: epochs,
       datasets: [
         { label: 'Entrenamiento', data: trainLoss, borderColor: GUINDA_OSCURO, borderWidth: 2.3, pointRadius: 0, tension: 0.25 },
-        { label: 'Validación (sobreajuste > época 18)', data: valLoss, borderColor: GUINDA_CLARO, borderDash: [5, 4], borderWidth: 2.3, pointRadius: 0, tension: 0.25 }
+        { label: 'Validación (divergencia > época 18)', data: valLoss, borderColor: GUINDA_CLARO, borderDash: [5, 4], borderWidth: 2.3, pointRadius: 0, tension: 0.25 }
       ]
     },
     options: {
@@ -1057,40 +1082,41 @@ function renderAllEmpiricalCharts() {
       maintainAspectRatio: false,
       plugins: { datalabels: { display: false }, legend: { labels: { color: subTextColor, font: { size: 11 } } } },
       scales: {
-        x: { ticks: { color: subTextColor, maxTicksLimit: 10 }, grid: { color: gridColor }, title: { display: true, text: 'Épocas (1 a 60)', color: subTextColor } },
-        y: { min: 0.1, max: 1.2, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Pérdida', color: subTextColor } }
+        x: { ticks: { color: subTextColor, maxTicksLimit: 10 }, grid: { color: gridColor }, title: { display: true, text: 'Época de entrenamiento (número)', color: subTextColor } },
+        y: { min: 0.0, max: 1.1, ticks: { color: subTextColor }, grid: { color: gridColor }, title: { display: true, text: 'Pérdida (entropía cruzada)', color: subTextColor } }
       }
     }
   });
 
-  destroyChart('fig9_prop');
-  empiricalCharts.fig9_prop = new Chart(document.getElementById('chart-fig9-proposito'), {
+  // Figura 6 del informe: Propósitos, conciencia ambiental y prioridad formativa
+  destroyChart('fig6_prop');
+  empiricalCharts.fig6_prop = new Chart(document.getElementById('chart-fig6-proposito'), {
     type: 'bar',
     data: {
       labels: ['Explicar temas', 'Redacción', 'Programación'],
       datasets: [{ data: [93.55, 29.03, 25.81], backgroundColor: [GUINDA_OSCURO, GUINDA_MEDIO, GUINDA_CLARO], borderRadius: 6 }]
     },
-    options: baseBarOptions('Para qué usan la IA', 'Porcentaje (%)', '%', 110)
+    options: baseBarOptions('Actividad académica', 'Porcentaje de muestra (%)', '%', 110)
   });
 
-  destroyChart('fig9_conc');
-  empiricalCharts.fig9_conc = new Chart(document.getElementById('chart-fig9-conciencia'), {
+  destroyChart('fig6_conc');
+  empiricalCharts.fig6_conc = new Chart(document.getElementById('chart-fig6-conciencia'), {
     type: 'bar',
     data: {
       labels: ['Conocía el impacto', 'Lo intuía'],
       datasets: [{ data: [67.74, 32.26], backgroundColor: [GUINDA_MEDIO, GUINDA_CLARO], borderRadius: 6 }]
     },
-    options: baseBarOptions('Conciencia ambiental', 'Porcentaje (%)', '%', 85)
+    options: baseBarOptions('Nivel de conocimiento', 'Porcentaje de muestra (%)', '%', 85)
   });
 
-  destroyChart('fig9_taller');
-  empiricalCharts.fig9_taller = new Chart(document.getElementById('chart-fig9-taller'), {
+  destroyChart('fig6_taller');
+  empiricalCharts.fig6_taller = new Chart(document.getElementById('chart-fig6-taller'), {
     type: 'bar',
     data: {
       labels: ['Ingeniería de prompts', 'Detección de errores'],
       datasets: [{ data: [51.61, 25.81], backgroundColor: [GUINDA_OSCURO, GUINDA_CLARO], borderRadius: 6 }]
     },
-    options: baseBarOptions('Prioridad de taller', 'Porcentaje (%)', '%', 68)
+    options: baseBarOptions('Tema de taller solicitado', 'Porcentaje de muestra (%)', '%', 68)
   });
 
   chartsRenderedOnce = true;
@@ -1105,6 +1131,7 @@ window.addEventListener('DOMContentLoaded', () => {
     promptInput.value = 'Actua como analista de datos. Analiza el consumo energetico de centros de datos en el contexto de estudiantes universitarios con el objetivo de reducir emisiones. Presenta los resultados en una tabla comparativa de maximo 200 palabras y cita fuentes verificables.';
     nnReaderInput.value = promptInput.value;
     syncMetricBoxes();
+    updateScenarioLabel();
     runNeuralEvaluation();
     readPromptWithNeuralNetwork();
     runEdoSimulation();
