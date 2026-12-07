@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Eco-Prompt MX | Red neuronal, proyección EDO y resultados (n = 31)</title>
+  <title>Eco-Prompt MX | Red neuronal TF-IDF + métricas MLP, EDO y resultados (n = 31)</title>
 
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -31,9 +31,9 @@
 
       <div class="header-controls">
         <span class="nn-status-pill" id="nn-status-pill">
-          <i class="fas fa-microchip"></i> MLP activo: <strong id="nn-acc-label">cargando...</strong>
+          <i class="fas fa-microchip"></i> Test MLP: <strong id="nn-acc-label">cargando...</strong>
         </span>
-        <button id="btn-train-nn" class="btn-secondary small" title="Reentrenar red neuronal MLP">
+        <button id="btn-train-nn" class="btn-secondary small" title="Reentrenar red neuronal MLP (32-16-3)">
           <i class="fas fa-sync-alt"></i> Reentrenar MLP
         </button>
         <button id="btn-theme" class="icon-btn" title="Cambiar tema claro u oscuro" aria-label="Cambiar tema">
@@ -87,7 +87,7 @@
         <div class="card">
           <div class="card-header">
             <h2><i class="fas fa-sliders-h"></i> Parámetros de consulta y prompt</h2>
-            <span class="badge">Inferencia MLP activa</span>
+            <span class="badge">TF-IDF (1,2) + métricas · MLP (32, 16, 3)</span>
           </div>
 
           <!-- Selector de perfil de usuario de la encuesta -->
@@ -164,7 +164,7 @@
           </button>
         </div>
 
-        <!-- Columna derecha: Salida de la red neuronal + tooltips -->
+        <!-- Columna derecha: Salida de la red neuronal + 4 métricas estructurales con tooltips -->
         <div class="card">
           <div class="card-header">
             <h2><i class="fas fa-microchip"></i> Diagnóstico neuronal y huella estimada</h2>
@@ -190,67 +190,47 @@
             </div>
           </div>
 
-          <p class="hint-bar"><i class="fas fa-mouse-pointer"></i> Pasa el cursor sobre cada elemento para ver ejemplos prácticos de redacción:</p>
+          <p class="hint-bar"><i class="fas fa-mouse-pointer"></i> Pasa el cursor sobre cada métrica estructural objetiva alimentada al MLP:</p>
 
-          <!-- Checklist con tooltips interactivos -->
+          <!-- 4 métricas estructurales objetivas del texto (sin listas de palabras clave) -->
           <div class="elements-grid" id="elements-checklist">
-            <div class="element-chip missing has-tooltip" data-el="verbo_accion" tabindex="0">
-              <i class="fas fa-circle"></i>
-              <span>Verbo de acción</span>
+            <div class="element-chip missing has-tooltip" data-metric="n_palabras" tabindex="0">
+              <i class="fas fa-font"></i>
+              <span id="metric-palabras">Palabras: 0</span>
               <div class="tooltip-card">
-                <strong>Verbo de acción</strong>
-                <p>Define la acción principal solicitada al modelo.</p>
-                <span class="tooltip-examples">Ejemplos: "realizar", "analiza", "resume", "compara", "explica", "calcula".</span>
+                <strong>Cantidad de palabras (n_palabras)</strong>
+                <p>Cuenta el número de términos extraídos con expresión regular en el prompt.</p>
+                <span class="tooltip-examples">Métrica numérica estandarizada con StandardScaler.</span>
               </div>
             </div>
 
-            <div class="element-chip missing has-tooltip" data-el="rol" tabindex="0">
-              <i class="fas fa-circle"></i>
-              <span>Rol o profesión</span>
+            <div class="element-chip missing has-tooltip" data-metric="n_oraciones" tabindex="0">
+              <i class="fas fa-align-left"></i>
+              <span id="metric-oraciones">Oraciones: 1</span>
               <div class="tooltip-card">
-                <strong>Rol o profesión</strong>
-                <p>Establece el perfil o especialidad desde donde responde.</p>
-                <span class="tooltip-examples">Ejemplos: "actúa como profesor", "como analista", "consultor", "ingeniero".</span>
+                <strong>Número de oraciones (n_oraciones)</strong>
+                <p>Segmenta el texto por signos finales (. ! ?) y conserva al menos 1 oración.</p>
+                <span class="tooltip-examples">Refleja la articulación de instrucciones o pasos.</span>
               </div>
             </div>
 
-            <div class="element-chip missing has-tooltip" data-el="contexto" tabindex="0">
-              <i class="fas fa-circle"></i>
-              <span>Contexto</span>
+            <div class="element-chip missing has-tooltip" data-metric="tiene_limite_num" tabindex="0">
+              <i class="fas fa-hashtag"></i>
+              <span id="metric-limite">Límite numérico: No</span>
               <div class="tooltip-card">
-                <strong>Contexto</strong>
-                <p>Ubica el problema en un entorno académico, laboral o social.</p>
-                <span class="tooltip-examples">Ejemplos: "para una clase", "en el contexto de estudiantes", "proyecto", "universidad".</span>
+                <strong>Presencia de límite numérico (tiene_limite_num)</strong>
+                <p>Indica si el prompt contiene algún número entero aislado (por ejemplo, 150 o 3).</p>
+                <span class="tooltip-examples">Valor binario 0 o 1 antes de escalar.</span>
               </div>
             </div>
 
-            <div class="element-chip missing has-tooltip" data-el="objetivo" tabindex="0">
-              <i class="fas fa-circle"></i>
-              <span>Objetivo</span>
+            <div class="element-chip missing has-tooltip" data-metric="signos_estructura" tabindex="0">
+              <i class="fas fa-code"></i>
+              <span id="metric-signos">Signos de estructura: 0</span>
               <div class="tooltip-card">
-                <strong>Objetivo</strong>
-                <p>Precisa la meta o finalidad de la respuesta esperada.</p>
-                <span class="tooltip-examples">Ejemplos: "con el objetivo de", "para identificar", "evaluar", "resolver".</span>
-              </div>
-            </div>
-
-            <div class="element-chip missing has-tooltip" data-el="restricciones" tabindex="0">
-              <i class="fas fa-circle"></i>
-              <span>Restricciones</span>
-              <div class="tooltip-card">
-                <strong>Restricciones</strong>
-                <p>Acota extensión, rigor y trazabilidad de fuentes.</p>
-                <span class="tooltip-examples">Ejemplos: "máximo 150 palabras", "cita fuentes", "no inventes", "paso a paso".</span>
-              </div>
-            </div>
-
-            <div class="element-chip missing has-tooltip" data-el="formato" tabindex="0">
-              <i class="fas fa-circle"></i>
-              <span>Formato de respuesta</span>
-              <div class="tooltip-card">
-                <strong>Formato de respuesta</strong>
-                <p>Indica cómo estructurar la salida generada.</p>
-                <span class="tooltip-examples">Ejemplos: "tabla", "lista", "viñetas", "esquema", "código Python".</span>
+                <strong>Signos de estructura (signos_estructura)</strong>
+                <p>Cuenta caracteres delimitadores como dos puntos (:), punto y coma (;), guiones (-) y paréntesis ().</p>
+                <span class="tooltip-examples">Métrica numérica combinada con TF-IDF de 1–2 gramas.</span>
               </div>
             </div>
           </div>
@@ -508,14 +488,14 @@
             <span class="step-num">Etapa 2</span>
             <i class="fas fa-project-diagram"></i>
             <strong>Clasificación neuronal</strong>
-            <p>Red neuronal MLP estima clase, confianza y reintentos</p>
+            <p>Red neuronal MLP (32, 16, 3) con TF-IDF y métricas estructurales</p>
           </div>
           <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
           <div class="pipeline-step">
             <span class="step-num">Etapa 3</span>
             <i class="fas fa-tasks"></i>
-            <strong>Contraste con los 6 elementos</strong>
-            <p>Verificación de verbo, rol, contexto, objetivo, restricciones y formato</p>
+            <strong>Métricas objetivas</strong>
+            <p>Palabras, oraciones, límite numérico y signos escalados</p>
           </div>
           <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
           <div class="pipeline-step">
@@ -541,7 +521,7 @@
         </div>
         <div class="apa-caption">
           <p><strong>Figura 8</strong></p>
-          <p><em>Diagrama del prototipo en seis etapas: entrada del prompt, clasificación neuronal, contraste con los 6 elementos del prompt, cálculo en Eco-Prompt MX, proyección EDO y dashboard en Streamlit.</em></p>
+          <p><em>Diagrama del prototipo en seis etapas: entrada del prompt, clasificación neuronal, métricas objetivas, cálculo en Eco-Prompt MX, proyección EDO y dashboard en Streamlit.</em></p>
           <p class="apa-note"><em>Nota.</em> Elaboración propia del equipo de investigación, UNRC sede Magdalena Contreras.</p>
         </div>
       </div>
