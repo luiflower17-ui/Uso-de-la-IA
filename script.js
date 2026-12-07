@@ -9,51 +9,27 @@ if (HAS_DATALABELS) {
 }
 
 // =========================================================================
-// 1. PIPELINE DE RED NEURONAL: TF-IDF (1,2) + 4 MÉTRICAS ESTRUCTURALES -> MLP (32, 16, 3)
+// 1. RED NEURONAL: TF-IDF (1,2) + 4 MÉTRICAS ESTRUCTURALES -> MLP (32, 16, 3)
+//    (Sin listas de palabras clave ni reglas manuales de evaluación)
 // =========================================================================
-const MODELOS_IA = {
-  ligero: { nombre: 'Modelo ligero (GPT-4o mini / Gemini Flash)', wh: 0.24, fe: 0.438, tarifa: 3.80 },
-  estandar: { nombre: 'Modelo estándar (GPT-4o / Gemini Pro)', wh: 0.34, fe: 0.438, tarifa: 3.80 },
-  pesado: { nombre: 'Modelo pesado (o1 / o3 / generación multimedia)', wh: 0.50, fe: 0.438, tarifa: 3.80 }
-};
+const BASE_WH = 0.34;
+const FE_MX = 0.438;
+const TARIFA_MXN = 3.80;
 
-const USER_PROFILES = {
-  deficiente: {
-    resumen: 'Perfil deficiente: uso frecuente sin capacitación previa, prompt ambiguo y mayor tasa de reintentos.',
-    daysWeek: '7',
-    promptsDay: '23',
-    samplePrompt: 'Hazme un ensayo de finanzas o dime algo de esto'
-  },
-  decente: {
-    resumen: 'Perfil decente o intermedio: 3 a 4 días por semana, 5 a 15 mensajes por día y verificación parcial.',
-    daysWeek: '3.5',
-    promptsDay: '10',
-    samplePrompt: 'Actúa como profesor y explica redes neuronales para estudiantes de cuarto semestre'
-  },
-  eficiente: {
-    resumen: 'Perfil eficiente: instrucción acotada con extensión, estructura y criterios de verificación.',
-    daysWeek: '1.5',
-    promptsDay: '3',
-    samplePrompt: 'Actúa como analista de datos (rol: analista). Analiza el consumo energético de centros de datos para estudiantes universitarios con el objetivo de reducir emisiones. Presenta una tabla con máximo 180 palabras y cita fuentes verificables.'
+// 2. Métricas estructurales objetivas del texto (sin listas de palabras clave)
+function extraer_metricas_texto(textos) {
+  const arr = Array.isArray(textos) ? textos : [textos];
+  const filas = [];
+  for (const t of arr) {
+    const s = String(t || '').trim();
+    const n_palabras = (s.match(/\w+/g) || []).length;
+    const oraciones = s.split(/[.!?]+/).filter(o => o.trim().length > 0);
+    const n_oraciones = Math.max(1, oraciones.length);
+    const tiene_limite_num = /\b\d+\b/.test(s) ? 1 : 0;
+    const signos_estructura = (s.match(/[:;\-\(\)]/g) || []).length;
+    filas.push([n_palabras, n_oraciones, tiene_limite_num, signos_estructura]);
   }
-};
-
-// 4 métricas estructurales objetivas del texto (sin listas de palabras clave)
-function extraerMetricasTexto(texto) {
-  const s = String(texto || '').trim();
-  const nPalabras = (s.match(/\b[\wáéíóúüñ]+\b/g) || []).length;
-  const oraciones = s.split(/[.!?]+/).map(o => o.trim()).filter(Boolean);
-  const nOraciones = Math.max(1, oraciones.length);
-  const tieneLimiteNum = /\b\d+\b/.test(s) ? 1 : 0;
-  const signosEstructura = (s.match(/[:;\-\(\)]/g) || []).length;
-
-  return {
-    nPalabras,
-    nOraciones,
-    tieneLimiteNum,
-    signosEstructura,
-    vector: [nPalabras, nOraciones, tieneLimiteNum, signosEstructura]
-  };
+  return filas;
 }
 
 function seededRng(seed = 42) {
@@ -65,26 +41,23 @@ function seededRng(seed = 42) {
   };
 }
 
-// Vectorizador TF-IDF de (1, 2)-gramas con sublinear_tf y límite de características
-class TfidfUnigramBigram {
-  constructor(maxFeatures = 200) {
+class TfidfVectorizerJs {
+  constructor(ngramRange = [1, 2], maxFeatures = 200, sublinearTf = true) {
+    this.ngramRange = ngramRange;
     this.maxFeatures = maxFeatures;
+    this.sublinearTf = sublinearTf;
     this.vocab = [];
     this.idf = [];
   }
 
-  static extractNgrams(text) {
-    const tokens = String(text || '')
-      .toLowerCase()
-      .match(/\b[\wáéíóúüñ]+\b/g) || [];
+  extractTerms(text) {
+    const tokens = String(text || '').toLowerCase().match(/\w+/g) || [];
     const counts = new Map();
-
-    for (let i = 0; i < tokens.length; i++) {
-      const u = tokens[i];
-      counts.set(u, (counts.get(u) || 0) + 1);
-      if (i + 1 < tokens.length) {
-        const b = `${tokens[i]} ${tokens[i + 1]}`;
-        counts.set(b, (counts.get(b) || 0) + 1);
+    const [minN, maxN] = this.ngramRange;
+    for (let n = minN; n <= maxN; n++) {
+      for (let i = 0; i + n <= tokens.length; i++) {
+        const gram = tokens.slice(i, i + n).join(' ');
+        counts.set(gram, (counts.get(gram) || 0) + 1);
       }
     }
     return counts;
@@ -93,47 +66,67 @@ class TfidfUnigramBigram {
   fit(texts) {
     const df = new Map();
     const nDocs = texts.length || 1;
-
-    texts.forEach(txt => {
-      const seen = new Set(TfidfUnigramBigram.extractNgrams(txt).keys());
-      seen.forEach(term => {
+    for (const txt of texts) {
+      for (const term of this.extractTerms(txt).keys()) {
         df.set(term, (df.get(term) || 0) + 1);
-      });
-    });
-
-    const ranked = Array.from(df.entries())
+      }
+    }
+    const sorted = Array.from(df.entries())
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .slice(0, this.maxFeatures);
 
-    this.vocab = ranked.map(([term]) => term);
-    this.idf = ranked.map(([, docFreq]) => Math.log((1 + nDocs) / (1 + docFreq)) + 1);
-  }
-
-  transformOne(text) {
-    const counts = TfidfUnigramBigram.extractNgrams(text);
-    const vec = new Array(this.vocab.length).fill(0);
-    let normSq = 0;
-
-    for (let i = 0; i < this.vocab.length; i++) {
-      const tf = counts.get(this.vocab[i]) || 0;
-      if (tf > 0) {
-        // sublinear_tf: 1 + ln(tf)
-        const val = (1 + Math.log(tf)) * this.idf[i];
-        vec[i] = val;
-        normSq += val * val;
-      }
-    }
-
-    const norm = Math.sqrt(normSq) || 1;
-    return vec.map(v => v / norm);
+    this.vocab = sorted.map(([t]) => t);
+    this.idf = sorted.map(([, c]) => Math.log((1 + nDocs) / (1 + c)) + 1);
   }
 
   transform(texts) {
-    return texts.map(t => this.transformOne(t));
+    return texts.map(txt => {
+      const counts = this.extractTerms(txt);
+      const vec = new Array(this.vocab.length).fill(0);
+      let normSq = 0;
+      for (let i = 0; i < this.vocab.length; i++) {
+        const tf = counts.get(this.vocab[i]) || 0;
+        if (tf > 0) {
+          const tfWeight = this.sublinearTf ? 1 + Math.log(tf) : tf;
+          const val = tfWeight * this.idf[i];
+          vec[i] = val;
+          normSq += val * val;
+        }
+      }
+      const norm = Math.sqrt(normSq) || 1;
+      return vec.map(v => v / norm);
+    });
   }
 }
 
-// Corpus base deduplicado con etiquetas 0 = Deficiente, 1 = Intermedio, 2 = Bueno
+class StandardScalerJs {
+  constructor() {
+    this.mean = [];
+    this.scale = [];
+  }
+
+  fit(matrix) {
+    const n = matrix.length || 1;
+    const cols = matrix[0]?.length || 0;
+    this.mean = new Array(cols).fill(0);
+    this.scale = new Array(cols).fill(1);
+    for (let j = 0; j < cols; j++) {
+      let sum = 0;
+      for (let i = 0; i < n; i++) sum += matrix[i][j];
+      const mu = sum / n;
+      let varSum = 0;
+      for (let i = 0; i < n; i++) varSum += Math.pow(matrix[i][j] - mu, 2);
+      const sd = Math.sqrt(varSum / n) || 1;
+      this.mean[j] = mu;
+      this.scale[j] = sd;
+    }
+  }
+
+  transform(matrix) {
+    return matrix.map(row => row.map((val, j) => (val - this.mean[j]) / this.scale[j]));
+  }
+}
+
 const CORPUS_SEED = [
   { texto: 'hazme un ensayo de finanzas', etiqueta: 0 },
   { texto: 'explica redes neuronales', etiqueta: 0 },
@@ -141,143 +134,102 @@ const CORPUS_SEED = [
   { texto: 'que es una ecuacion diferencial', etiqueta: 0 },
   { texto: 'resume este tema de ia', etiqueta: 0 },
   { texto: 'codigo en python', etiqueta: 0 },
-  { texto: 'ayúdame con mi tarea', etiqueta: 0 },
-  { texto: 'escribe algo sobre sostenibilidad', etiqueta: 0 },
-  { texto: 'dime qué significa esto', etiqueta: 0 },
-  { texto: 'hazme un resumen rápido', etiqueta: 0 },
+  { texto: 'ayudame con mi tarea', etiqueta: 0 },
+  { texto: 'resumen corto del tema', etiqueta: 0 },
 
-  { texto: 'Actúa como profesor y explica redes neuronales para estudiantes de cuarto semestre', etiqueta: 1 },
+  { texto: 'Actua como profesor y explica redes neuronales para estudiantes de cuarto semestre', etiqueta: 1 },
   { texto: 'Analiza el impacto ambiental de la IA en una tabla comparativa', etiqueta: 1 },
   { texto: 'Redacta un resumen de finanzas corporativas para mi proyecto universitario', etiqueta: 1 },
-  { texto: 'Genera un código en Python paso a paso para limpiar datos faltantes', etiqueta: 1 },
-  { texto: 'Compara dos modelos de clasificación en una lista para clase de datos', etiqueta: 1 },
-  { texto: 'Explica el consumo energético de servidores a estudiantes universitarios', etiqueta: 1 },
-  { texto: 'Resume los puntos clave de regresión logística en viñetas', etiqueta: 1 },
-  { texto: 'Calcula el gasto eléctrico mensual de un laboratorio académico', etiqueta: 1 },
-  { texto: 'Diseña una estructura básica para evaluar calidad de prompts', etiqueta: 1 },
-  { texto: 'Analiza los riesgos de alucinación en modelos de lenguaje', etiqueta: 1 },
+  { texto: 'Genera un codigo en Python paso a paso para limpiar datos faltantes', etiqueta: 1 },
+  { texto: 'Compara dos modelos de clasificacion en una lista para clase de datos', etiqueta: 1 },
+  { texto: 'Explica el consumo energetico de servidores a estudiantes universitarios', etiqueta: 1 },
+  { texto: 'Resume los puntos clave de regresion logistica en vinetas', etiqueta: 1 },
+  { texto: 'Calcula el gasto electrico mensual de un laboratorio academico', etiqueta: 1 },
 
-  { texto: 'Actúa como analista de datos. Analiza el consumo energético de centros de datos en el contexto de estudiantes universitarios con el objetivo de reducir emisiones. Presenta los resultados en una tabla comparativa de máximo 200 palabras y cita fuentes verificables.', etiqueta: 2 },
-  { texto: 'Eres un profesor de estadística multivariada. Explica el análisis de componentes principales para un proyecto de Ciencia de Datos con el fin de reducir dimensionalidad. Usa una lista numerada paso a paso y evita tecnicismos innecesarios.', etiqueta: 2 },
-  { texto: 'Actúa como consultor financiero. Evalúa la viabilidad de una pyme en Ciudad de México para identificar riesgos de liquidez. Entrega el diagnóstico en formato de esquema ejecutivo (puntos: liquidez, costos, margen) basado en indicadores reales.', etiqueta: 2 },
-  { texto: 'Como ingeniero de datos, diseña un pipeline de limpieza en Python para encuestas universitarias con el objetivo de eliminar duplicados y valores atípicos. Incluye máximo 150 palabras y detalla cada paso: extracción, validación y carga.', etiqueta: 2 },
-  { texto: 'Actúa como investigador en sostenibilidad. Compara el impacto de consultas cortas y reiteradas frente a consultas estructuradas en el contexto de la UNRC con el fin de optimizar recursos. Limita la respuesta a 180 palabras y cita fuentes oficiales.', etiqueta: 2 },
-  { texto: 'Eres analista energético. Calcula el consumo eléctrico y las emisiones de CO2e para 1,800 estudiantes con el objetivo de proyectar escenarios a 36 meses. Presenta una tabla con parámetros (kWh, kg CO2e, MXN) y no inventes cifras.', etiqueta: 2 }
+  { texto: 'Actua como analista de datos. Analiza el consumo energetico de centros de datos en el contexto de estudiantes universitarios con el objetivo de reducir emisiones. Presenta los resultados en una tabla comparativa de maximo 200 palabras y cita fuentes verificables.', etiqueta: 2 },
+  { texto: 'Eres un profesor de estadistica multivariada. Explica el analisis de componentes principales para un proyecto de Ciencia de Datos con el fin de reducir dimensionalidad. Usa una lista numerada paso a paso y evita tecnicismos innecesarios.', etiqueta: 2 },
+  { texto: 'Actua como consultor financiero. Evalua la viabilidad de una pyme en Ciudad de Mexico para identificar riesgos de liquidez. Entrega el diagnostico en formato de esquema ejecutivo (puntos: liquidez, costos, margen) basado en indicadores reales.', etiqueta: 2 },
+  { texto: 'Como ingeniero de datos, disena un pipeline de limpieza en Python para encuestas universitarias con el objetivo de eliminar duplicados y valores atipicos. Incluye maximo 150 palabras y detalla cada paso: extraccion, validacion y carga.', etiqueta: 2 },
+  { texto: 'Actua como investigador en sostenibilidad. Compara el impacto de consultas cortas y reiteradas frente a consultas estructuradas en el contexto de la UNRC con el fin de optimizar recursos. Limita la respuesta a 180 palabras y cita fuentes oficiales.', etiqueta: 2 },
+  { texto: 'Eres analista energetico. Calcula el consumo electrico y las emisiones de CO2e para 1,800 estudiantes con el objetivo de proyectar escenarios a 36 meses. Presenta una tabla con parametros (kWh, kg CO2e, MXN) y no inventes cifras.', etiqueta: 2 }
 ];
 
-class CorpusTfidfMlpPipeline {
+class KerasMlpReplica {
   constructor(seed = 42) {
     this.seed = seed;
-    this.h1Dim = 32;
-    this.h2Dim = 16;
+    this.h1 = 32;
+    this.h2 = 16;
     this.outDim = 3;
-    this.l2Reg = 0.015;
+    this.l2 = 0.015;
 
-    const dedup = [];
-    const seen = new Set();
-    CORPUS_SEED.forEach(item => {
-      const norm = item.texto.toLowerCase().trim();
-      if (norm && !seen.has(norm) && [0, 1, 2].includes(item.etiqueta)) {
-        seen.add(norm);
-        dedup.push({ texto: item.texto.trim(), etiqueta: item.etiqueta });
+    const mapNorm = new Map();
+    for (const row of CORPUS_SEED) {
+      const norm = String(row.texto || '').toLowerCase().trim();
+      if (norm && !mapNorm.has(norm) && [0, 1, 2].includes(row.etiqueta)) {
+        mapNorm.set(norm, { texto: row.texto.trim(), etiqueta: Number(row.etiqueta) });
       }
-    });
+    }
+    const items = Array.from(mapNorm.values());
+    const { train, test } = this.splitStratified(items, 0.25, seed);
 
-    // División estratificada 75% entrenamiento / 25% prueba (semilla 42)
-    const { trainItems, testItems } = this.stratifiedSplit(dedup, 0.25, seed);
+    this.vectorizer = new TfidfVectorizerJs([1, 2], 200, true);
+    this.vectorizer.fit(train.map(d => d.texto));
 
-    this.vectorizer = new TfidfUnigramBigram(200);
-    this.vectorizer.fit(trainItems.map(d => d.texto));
+    this.scaler = new StandardScalerJs();
+    this.scaler.fit(extraer_metricas_texto(train.map(d => d.texto)));
 
-    const trainNumRaw = trainItems.map(d => extraerMetricasTexto(d.texto).vector);
-    const testNumRaw = testItems.map(d => extraerMetricasTexto(d.texto).vector);
+    const X_train_final = this.hstackFeatures(train.map(d => d.texto));
+    const y_train = train.map(d => d.etiqueta);
 
-    this.numMean = new Array(4).fill(0);
-    this.numStd = new Array(4).fill(1);
-    this.fitNumScaler(trainNumRaw);
+    const X_test_final = this.hstackFeatures(test.map(d => d.texto));
+    const y_test = test.map(d => d.etiqueta);
 
-    const XTrain = this.buildFeatureMatrix(trainItems.map(d => d.texto), trainNumRaw);
-    const yTrain = trainItems.map(d => d.etiqueta);
-
-    const XTest = this.buildFeatureMatrix(testItems.map(d => d.texto), testNumRaw);
-    const yTest = testItems.map(d => d.etiqueta);
-
-    this.inputDim = XTrain[0].length;
+    this.inputDim = X_train_final[0].length;
     this.initWeights(seed);
-    this.train(XTrain, yTrain, XTest, yTest, 80, 8, 10, 0.02);
+    this.fit(X_train_final, y_train, X_test_final, y_test, 80, 8, 10, 0.02);
   }
 
-  stratifiedSplit(items, testRatio, seed) {
+  splitStratified(items, testSize, seed) {
     const rand = seededRng(seed);
-    const byClass = { 0: [], 1: [], 2: [] };
-    items.forEach(it => byClass[it.etiqueta].push(it));
-
-    const trainItems = [];
-    const testItems = [];
-
-    Object.keys(byClass).forEach(cls => {
-      const arr = [...byClass[cls]];
+    const groups = { 0: [], 1: [], 2: [] };
+    for (const it of items) groups[it.etiqueta].push(it);
+    const train = [];
+    const test = [];
+    for (const cls of Object.keys(groups)) {
+      const arr = [...groups[cls]];
       for (let i = arr.length - 1; i > 0; i--) {
         const j = Math.floor(rand() * (i + 1));
         [arr[i], arr[j]] = [arr[j], arr[i]];
       }
-      const nTest = Math.max(1, Math.round(arr.length * testRatio));
-      testItems.push(...arr.slice(0, nTest));
-      trainItems.push(...arr.slice(nTest));
-    });
-
-    return { trainItems, testItems };
-  }
-
-  fitNumScaler(numMatrix) {
-    const n = numMatrix.length || 1;
-    for (let j = 0; j < 4; j++) {
-      let sum = 0;
-      for (let i = 0; i < n; i++) sum += numMatrix[i][j];
-      const mu = sum / n;
-      let varSum = 0;
-      for (let i = 0; i < n; i++) varSum += Math.pow(numMatrix[i][j] - mu, 2);
-      const sd = Math.sqrt(varSum / n) || 1;
-      this.numMean[j] = mu;
-      this.numStd[j] = sd;
+      const nTest = Math.max(1, Math.round(arr.length * testSize));
+      test.push(...arr.slice(0, nTest));
+      train.push(...arr.slice(nTest));
     }
+    return { train, test };
   }
 
-  transformNum(numVec) {
-    return numVec.map((v, j) => (v - this.numMean[j]) / this.numStd[j]);
-  }
-
-  buildFeatureMatrix(texts, numMatrix) {
-    const tfidfMat = this.vectorizer.transform(texts);
-    return tfidfMat.map((row, idx) => [...row, ...this.transformNum(numMatrix[idx])]);
-  }
-
-  buildSingleFeatureVector(texto) {
-    const tfidfVec = this.vectorizer.transformOne(texto);
-    const metricas = extraerMetricasTexto(texto);
-    const numScaled = this.transformNum(metricas.vector);
-    return {
-      x: [...tfidfVec, ...numScaled],
-      metricas
-    };
+  hstackFeatures(texts) {
+    const tfidf = this.vectorizer.transform(texts);
+    const numScaled = this.scaler.transform(extraer_metricas_texto(texts));
+    return tfidf.map((row, idx) => [...row, ...numScaled[idx]]);
   }
 
   initWeights(seed) {
-    const rand = seededRng(seed + 7);
+    const rand = seededRng(seed + 13);
     const randn = () => Math.sqrt(-2.0 * Math.log(Math.max(1e-7, rand()))) * Math.cos(2.0 * Math.PI * rand());
 
     this.W1 = Array.from({ length: this.inputDim }, () =>
-      Array.from({ length: this.h1Dim }, () => randn() * Math.sqrt(2 / this.inputDim))
+      Array.from({ length: this.h1 }, () => randn() * Math.sqrt(2 / this.inputDim))
     );
-    this.b1 = new Array(this.h1Dim).fill(0.02);
+    this.b1 = new Array(this.h1).fill(0.02);
 
-    this.W2 = Array.from({ length: this.h1Dim }, () =>
-      Array.from({ length: this.h2Dim }, () => randn() * Math.sqrt(2 / this.h1Dim))
+    this.W2 = Array.from({ length: this.h1 }, () =>
+      Array.from({ length: this.h2 }, () => randn() * Math.sqrt(2 / this.h1))
     );
-    this.b2 = new Array(this.h2Dim).fill(0.02);
+    this.b2 = new Array(this.h2).fill(0.02);
 
-    this.W3 = Array.from({ length: this.h2Dim }, () =>
-      Array.from({ length: this.outDim }, () => randn() * Math.sqrt(1 / this.h2Dim))
+    this.W3 = Array.from({ length: this.h2 }, () =>
+      Array.from({ length: this.outDim }, () => randn() * Math.sqrt(1 / this.h2))
     );
     this.b3 = new Array(this.outDim).fill(0);
   }
@@ -303,188 +255,178 @@ class CorpusTfidfMlpPipeline {
   }
 
   forward(x, training = false, dropMask1 = null) {
-    const z1 = new Array(this.h1Dim);
-    const a1 = new Array(this.h1Dim);
-    for (let j = 0; j < this.h1Dim; j++) {
+    const z1 = new Array(this.h1);
+    const a1 = new Array(this.h1);
+    for (let j = 0; j < this.h1; j++) {
       let s = this.b1[j];
       for (let i = 0; i < this.inputDim; i++) s += x[i] * this.W1[i][j];
       z1[j] = s;
       let act = s > 0 ? s : 0;
-      if (training && dropMask1) {
-        act = act * dropMask1[j] / 0.65;
-      }
+      if (training && dropMask1) act = (act * dropMask1[j]) / 0.65;
       a1[j] = act;
     }
 
-    const z2 = new Array(this.h2Dim);
-    const a2 = new Array(this.h2Dim);
-    for (let k = 0; k < this.h2Dim; k++) {
+    const z2 = new Array(this.h2);
+    const a2 = new Array(this.h2);
+    for (let k = 0; k < this.h2; k++) {
       let s = this.b2[k];
-      for (let j = 0; j < this.h1Dim; j++) s += a1[j] * this.W2[j][k];
+      for (let j = 0; j < this.h1; j++) s += a1[j] * this.W2[j][k];
       z2[k] = s;
       a2[k] = s > 0 ? s : 0;
     }
 
     const logits = new Array(this.outDim);
-    let maxLogit = -Infinity;
+    let maxL = -Infinity;
     for (let c = 0; c < this.outDim; c++) {
       let s = this.b3[c];
-      for (let k = 0; k < this.h2Dim; k++) s += a2[k] * this.W3[k][c];
+      for (let k = 0; k < this.h2; k++) s += a2[k] * this.W3[k][c];
       logits[c] = s;
-      if (s > maxLogit) maxLogit = s;
+      if (s > maxL) maxL = s;
     }
 
-    const exps = logits.map(l => Math.exp(l - maxLogit));
+    const exps = logits.map(l => Math.exp(l - maxL));
     const sumExp = exps.reduce((a, b) => a + b, 0);
     const probs = exps.map(e => e / sumExp);
-
     return { z1, a1, z2, a2, probs };
   }
 
-  evaluateSplit(X, y) {
+  evaluate(X, y) {
     if (!X.length) return { loss: 0, acc: 0 };
     let lossSum = 0;
     let correct = 0;
     for (let i = 0; i < X.length; i++) {
       const { probs } = this.forward(X[i], false, null);
-      const pTarget = Math.max(1e-7, probs[y[i]]);
-      lossSum += -Math.log(pTarget);
-      const pred = probs.indexOf(Math.max(...probs));
-      if (pred === y[i]) correct++;
+      lossSum += -Math.log(Math.max(1e-7, probs[y[i]]));
+      if (probs.indexOf(Math.max(...probs)) === y[i]) correct++;
     }
     return { loss: lossSum / X.length, acc: correct / X.length };
   }
 
-  train(XTrain, yTrain, XTest, yTest, epochs = 80, batchSize = 8, patience = 10, lr = 0.02) {
-    const rand = seededRng(this.seed + 2026);
-    const valSplitIdx = Math.max(1, Math.floor(XTrain.length * 0.8));
-    const XTr = XTrain.slice(0, valSplitIdx);
-    const yTr = yTrain.slice(0, valSplitIdx);
-    const XVal = XTrain.slice(valSplitIdx);
-    const yVal = yTrain.slice(valSplitIdx);
+  fit(XTrain, yTrain, XTest, yTest, epochs = 80, batchSize = 8, patience = 10, lr = 0.02) {
+    const rand = seededRng(this.seed + 77);
+    const splitIdx = Math.max(1, Math.floor(XTrain.length * 0.8));
+    const XTr = XTrain.slice(0, splitIdx);
+    const yTr = yTrain.slice(0, splitIdx);
+    const XVal = XTrain.slice(splitIdx);
+    const yVal = yTrain.slice(splitIdx);
 
     let bestValLoss = Infinity;
     let wait = 0;
-    let bestWeights = this.cloneWeights();
+    let bestSnap = this.cloneWeights();
 
     for (let ep = 0; ep < epochs; ep++) {
-      const indices = Array.from({ length: XTr.length }, (_, i) => i);
-      for (let i = indices.length - 1; i > 0; i--) {
+      const idx = Array.from({ length: XTr.length }, (_, i) => i);
+      for (let i = idx.length - 1; i > 0; i--) {
         const j = Math.floor(rand() * (i + 1));
-        [indices[i], indices[j]] = [indices[j], indices[i]];
+        [idx[i], idx[j]] = [idx[j], idx[i]];
       }
 
-      for (let start = 0; start < indices.length; start += batchSize) {
-        const batch = indices.slice(start, start + batchSize);
+      for (let s = 0; s < idx.length; s += batchSize) {
+        const batch = idx.slice(s, s + batchSize);
         const m = batch.length;
 
-        const gW1 = Array.from({ length: this.inputDim }, () => new Array(this.h1Dim).fill(0));
-        const gb1 = new Array(this.h1Dim).fill(0);
-        const gW2 = Array.from({ length: this.h1Dim }, () => new Array(this.h2Dim).fill(0));
-        const gb2 = new Array(this.h2Dim).fill(0);
-        const gW3 = Array.from({ length: this.h2Dim }, () => new Array(this.outDim).fill(0));
+        const gW1 = Array.from({ length: this.inputDim }, () => new Array(this.h1).fill(0));
+        const gb1 = new Array(this.h1).fill(0);
+        const gW2 = Array.from({ length: this.h1 }, () => new Array(this.h2).fill(0));
+        const gb2 = new Array(this.h2).fill(0);
+        const gW3 = Array.from({ length: this.h2 }, () => new Array(this.outDim).fill(0));
         const gb3 = new Array(this.outDim).fill(0);
 
-        for (const idx of batch) {
-          const x = XTr[idx];
-          const target = yTr[idx];
-          const dropMask1 = Array.from({ length: this.h1Dim }, () => (rand() >= 0.35 ? 1 : 0));
+        for (const kIdx of batch) {
+          const x = XTr[kIdx];
+          const target = yTr[kIdx];
+          const dropMask1 = Array.from({ length: this.h1 }, () => (rand() >= 0.35 ? 1 : 0));
           const { z1, a1, z2, a2, probs } = this.forward(x, true, dropMask1);
 
           const dLogits = probs.map((p, c) => p - (c === target ? 1 : 0));
 
-          const dA2 = new Array(this.h2Dim).fill(0);
-          for (let k = 0; k < this.h2Dim; k++) {
+          const dA2 = new Array(this.h2).fill(0);
+          for (let k = 0; k < this.h2; k++) {
             for (let c = 0; c < this.outDim; c++) {
               dA2[k] += dLogits[c] * this.W3[k][c];
               gW3[k][c] += a2[k] * dLogits[c];
             }
-            gb3[k] = 0;
           }
           for (let c = 0; c < this.outDim; c++) gb3[c] += dLogits[c];
 
           const dZ2 = dA2.map((da, k) => (z2[k] > 0 ? da : 0));
-          const dA1 = new Array(this.h1Dim).fill(0);
-          for (let j = 0; j < this.h1Dim; j++) {
-            for (let k = 0; k < this.h2Dim; k++) {
+          const dA1 = new Array(this.h1).fill(0);
+          for (let j = 0; j < this.h1; j++) {
+            for (let k = 0; k < this.h2; k++) {
               dA1[j] += dZ2[k] * this.W2[j][k];
               gW2[j][k] += a1[j] * dZ2[k];
             }
-            gb2[j] = 0;
           }
-          for (let k = 0; k < this.h2Dim; k++) gb2[k] += dZ2[k];
+          for (let k = 0; k < this.h2; k++) gb2[k] += dZ2[k];
 
           const dZ1 = dA1.map((da, j) => (z1[j] > 0 && dropMask1[j] ? da / 0.65 : 0));
           for (let i = 0; i < this.inputDim; i++) {
-            for (let j = 0; j < this.h1Dim; j++) {
+            for (let j = 0; j < this.h1; j++) {
               gW1[i][j] += x[i] * dZ1[j];
             }
           }
-          for (let j = 0; j < this.h1Dim; j++) gb1[j] += dZ1[j];
+          for (let j = 0; j < this.h1; j++) gb1[j] += dZ1[j];
         }
 
-        // Actualización con gradiente + regularización L2 (0.015)
         for (let i = 0; i < this.inputDim; i++) {
-          for (let j = 0; j < this.h1Dim; j++) {
-            this.W1[i][j] -= lr * (gW1[i][j] / m + this.l2Reg * this.W1[i][j]);
-          }
+          for (let j = 0; j < this.h1; j++) this.W1[i][j] -= lr * (gW1[i][j] / m + this.l2 * this.W1[i][j]);
         }
-        for (let j = 0; j < this.h1Dim; j++) this.b1[j] -= lr * (gb1[j] / m);
+        for (let j = 0; j < this.h1; j++) this.b1[j] -= lr * (gb1[j] / m);
 
-        for (let j = 0; j < this.h1Dim; j++) {
-          for (let k = 0; k < this.h2Dim; k++) {
-            this.W2[j][k] -= lr * (gW2[j][k] / m + this.l2Reg * this.W2[j][k]);
-          }
+        for (let j = 0; j < this.h1; j++) {
+          for (let k = 0; k < this.h2; k++) this.W2[j][k] -= lr * (gW2[j][k] / m + this.l2 * this.W2[j][k]);
         }
-        for (let k = 0; k < this.h2Dim; k++) this.b2[k] -= lr * (gb2[k] / m);
+        for (let k = 0; k < this.h2; k++) this.b2[k] -= lr * (gb2[k] / m);
 
-        for (let k = 0; k < this.h2Dim; k++) {
-          for (let c = 0; c < this.outDim; c++) {
-            this.W3[k][c] -= lr * (gW3[k][c] / m);
-          }
+        for (let k = 0; k < this.h2; k++) {
+          for (let c = 0; c < this.outDim; c++) this.W3[k][c] -= lr * (gW3[k][c] / m);
         }
         for (let c = 0; c < this.outDim; c++) this.b3[c] -= lr * (gb3[c] / m);
       }
 
-      const valMetrics = this.evaluateSplit(XVal.length ? XVal : XTr, XVal.length ? yVal : yTr);
-      if (valMetrics.loss < bestValLoss - 1e-4) {
-        bestValLoss = valMetrics.loss;
+      const valEval = this.evaluate(XVal.length ? XVal : XTr, XVal.length ? yVal : yTr);
+      if (valEval.loss < bestValLoss - 1e-4) {
+        bestValLoss = valEval.loss;
         wait = 0;
-        bestWeights = this.cloneWeights();
+        bestSnap = this.cloneWeights();
       } else {
         wait++;
         if (wait >= patience) break;
       }
     }
 
-    this.restoreWeights(bestWeights);
-    const testEval = this.evaluateSplit(XTest, yTest);
+    this.restoreWeights(bestSnap);
+    const testEval = this.evaluate(XTest, yTest);
     this.testLoss = testEval.loss;
     this.testAccuracy = (testEval.acc * 100).toFixed(2);
   }
 
-  predictPrompt(texto) {
-    const { x, metricas } = this.buildSingleFeatureVector(texto);
-    const { probs } = this.forward(x, false, null);
+  predict(texto) {
+    const metricasArr = extraer_metricas_texto(texto)[0];
+    const xFinal = this.hstackFeatures([texto])[0];
+    const { probs } = this.forward(xFinal, false, null);
     const predictedClass = probs.indexOf(Math.max(...probs));
 
-    // Esperanza neuronal de reintentos y factor de extensión derivado del vector escalado
-    const retryWeights = [4.2, 2.0, 0.0];
-    const expectedRetries = probs.reduce((acc, p, idx) => acc + p * retryWeights[idx], 0);
-    const scaledWords = x[x.length - 4] || 0;
-    const normWords = Math.max(0.75, Math.min(1.65, 0.92 + scaledWords * 0.14));
+    // Reintentos y escala derivados directamente de la distribución Softmax del MLP
+    const expectedRetries = probs[0] * 4.0 + probs[1] * 2.0 + probs[2] * 0.0;
+    const scaleFactor = Math.max(0.75, Math.min(1.6, 0.9 + (xFinal[xFinal.length - 4] || 0) * 0.12));
 
     return {
       probs,
       predictedClass,
       expectedRetries,
-      normWords,
-      metricas
+      scaleFactor,
+      metricas: {
+        n_palabras: metricasArr[0],
+        n_oraciones: metricasArr[1],
+        tiene_limite_num: metricasArr[2],
+        signos_estructura: metricasArr[3]
+      }
     };
   }
 }
 
-let mlpPipeline = new CorpusTfidfMlpPipeline(42);
+let model = new KerasMlpReplica(42);
 let chartsRenderedOnce = false;
 
 // =========================================================================
@@ -549,11 +491,12 @@ document.addEventListener('click', (e) => {
 });
 
 document.getElementById('btn-train-nn').addEventListener('click', () => {
-  const randomSeed = Math.floor(Math.random() * 900) + 10;
-  mlpPipeline = new CorpusTfidfMlpPipeline(randomSeed);
-  document.getElementById('nn-acc-label').textContent = `${mlpPipeline.testAccuracy}% (loss ${mlpPipeline.testLoss.toFixed(3)})`;
+  const seed = Math.floor(Math.random() * 900) + 10;
+  model = new KerasMlpReplica(seed);
+  document.getElementById('nn-acc-label').textContent = `${model.testAccuracy}% (loss ${model.testLoss.toFixed(3)})`;
   runNeuralEvaluation();
-  showToast(`Red MLP (32-16-3) reentrenada · Test Acc: ${mlpPipeline.testAccuracy}%.`);
+  readPromptWithNeuralNetwork();
+  showToast(`Red neuronal MLP reentrenada · Test Acc: ${model.testAccuracy}%.`);
 });
 
 function showToast(msg) {
@@ -564,102 +507,39 @@ function showToast(msg) {
 }
 
 // =========================================================================
-// 3. EVALUADOR Y CALCULADORA BAJO RED NEURONAL TF-IDF + MÉTRICAS -> MLP
+// 3. EVALUADOR, CALCULADORA Y APARTADO DE LECTURA DE LA RED NEURONAL
 // =========================================================================
-const profileSelect = document.getElementById('user-profile-select');
-const modelSelect = document.getElementById('model-select');
 const promptInput = document.getElementById('prompt-input');
+const nnReaderInput = document.getElementById('nn-reader-input');
 
-function applyUserProfile(loadPrompt = false) {
-  const profile = USER_PROFILES[profileSelect.value];
-  document.getElementById('profile-summary-text').textContent = profile.resumen;
-  document.getElementById('days-week').value = profile.daysWeek;
-  document.getElementById('prompts-day').value = profile.promptsDay;
-
-  if (loadPrompt) {
-    promptInput.value = profile.samplePrompt;
-    syncMetricsChipsOnly();
-  }
+function syncMetricBoxes() {
+  const m = extraer_metricas_texto(promptInput.value)[0];
+  document.getElementById('word-count').textContent = `${m[0]} palabras · ~${Math.round(m[0] * 1.33)} tokens`;
+  document.getElementById('m-palabras').textContent = `n_palabras: ${m[0]}`;
+  document.getElementById('m-oraciones').textContent = `n_oraciones: ${m[1]}`;
+  document.getElementById('m-limite').textContent = `tiene_limite_num: ${m[2]}`;
+  document.getElementById('m-signos').textContent = `signos_estructura: ${m[3]}`;
 }
 
-profileSelect.addEventListener('change', () => {
-  applyUserProfile(true);
-  runNeuralEvaluation();
-});
-
-document.getElementById('btn-load-profile-prompt').addEventListener('click', () => {
-  applyUserProfile(true);
-  runNeuralEvaluation();
-});
-
-function updateModelCoefficients() {
-  const m = MODELOS_IA[modelSelect.value] || MODELOS_IA.estandar;
-  document.getElementById('coef-wh').textContent = `${m.wh.toFixed(2)} Wh`;
-}
-
-modelSelect.addEventListener('change', () => {
-  updateModelCoefficients();
-  runNeuralEvaluation();
-});
-
+promptInput.addEventListener('input', syncMetricBoxes);
 document.getElementById('days-week').addEventListener('change', runNeuralEvaluation);
 document.getElementById('prompts-day').addEventListener('change', runNeuralEvaluation);
-
-function syncMetricsChipsOnly() {
-  const m = extraerMetricasTexto(promptInput.value);
-  const estTokens = Math.round(m.nPalabras * 1.33);
-  document.getElementById('word-count').textContent = `${m.nPalabras} palabras · ~${estTokens} tokens`;
-
-  document.getElementById('metric-palabras').textContent = `Palabras: ${m.nPalabras}`;
-  document.getElementById('metric-oraciones').textContent = `Oraciones: ${m.nOraciones}`;
-  document.getElementById('metric-limite').textContent = `Límite numérico: ${m.tieneLimiteNum ? 'Sí' : 'No'}`;
-  document.getElementById('metric-signos').textContent = `Signos de estructura: ${m.signosEstructura}`;
-
-  const activeMap = {
-    n_palabras: m.nPalabras >= 15,
-    n_oraciones: m.nOraciones >= 2,
-    tiene_limite_num: m.tieneLimiteNum === 1,
-    signos_estructura: m.signosEstructura >= 1
-  };
-
-  document.querySelectorAll('#elements-checklist .element-chip').forEach(chip => {
-    const key = chip.getAttribute('data-metric');
-    if (activeMap[key]) {
-      chip.classList.remove('missing');
-      chip.classList.add('present');
-    } else {
-      chip.classList.remove('present');
-      chip.classList.add('missing');
-    }
-  });
-}
-
-promptInput.addEventListener('input', syncMetricsChipsOnly);
-
-function buildSuggestedPrompt(rawText) {
-  const base = rawText.trim().replace(/\.+$/, '') || 'el tema solicitado';
-  return `Actúa como analista de datos y profesor universitario. En el contexto de estudiantes de cuarto semestre en la UNRC Magdalena Contreras, analiza: "${base}" (criterios: precisión, fuentes y claridad). Responde con un límite de 180 palabras en una tabla estructurada.`;
-}
+document.getElementById('ia-select').addEventListener('change', runNeuralEvaluation);
 
 function runNeuralEvaluation() {
   const text = promptInput.value.trim();
-  if (!text) {
-    showToast('Escribe un prompt para ejecutar la red neuronal.');
-    return;
-  }
+  if (!text) return;
 
-  syncMetricsChipsOnly();
+  syncMetricBoxes();
+  const out = model.predict(text);
+  const [p0, p1, p2] = out.probs;
 
-  const nnOut = mlpPipeline.predictPrompt(text);
-  const [p0, p1, p2] = nnOut.probs;
+  const names = ['Deficiente', 'Intermedio', 'Bueno'];
+  const css = ['deficiente', 'intermedio', 'bueno'];
+  const etiqueta = names[out.predictedClass];
+  const conf = (out.probs[out.predictedClass] * 100).toFixed(1);
 
-  const classNames = ['Deficiente', 'Intermedio', 'Bueno'];
-  const classCss = ['deficiente', 'intermedio', 'bueno'];
-  const etiqueta = classNames[nnOut.predictedClass];
-  const confianzaPct = (nnOut.probs[nnOut.predictedClass] * 100).toFixed(1);
-
-  document.getElementById('nn-confidence-text').textContent = `Confianza softmax: ${confianzaPct}%`;
-
+  document.getElementById('nn-confidence-text').textContent = `Probabilidad máxima MLP: ${conf}%`;
   document.getElementById('prob-bar-0').style.width = `${(p0 * 100).toFixed(1)}%`;
   document.getElementById('prob-bar-1').style.width = `${(p1 * 100).toFixed(1)}%`;
   document.getElementById('prob-bar-2').style.width = `${(p2 * 100).toFixed(1)}%`;
@@ -669,77 +549,63 @@ function runNeuralEvaluation() {
   document.getElementById('prob-val-2').textContent = `${(p2 * 100).toFixed(1)}%`;
 
   const badge = document.getElementById('quality-badge');
-  badge.className = `quality-pill ${classCss[nnOut.predictedClass]}`;
-  badge.textContent = `${etiqueta} (${confianzaPct}%)`;
+  badge.className = `quality-pill ${css[out.predictedClass]}`;
+  badge.textContent = `${etiqueta} (${conf}%)`;
 
-  // Cálculo de la calculadora gobernado por la salida del MLP
-  const model = MODELOS_IA[modelSelect.value] || MODELOS_IA.estandar;
   const daysWeek = parseFloat(document.getElementById('days-week').value);
   const promptsDay = parseFloat(document.getElementById('prompts-day').value);
 
-  const reintentosNeuronal = nnOut.expectedRetries;
-  const consultasBaseSemana = daysWeek * promptsDay;
-  const consultasTotalesSemana = consultasBaseSemana * (1 + reintentosNeuronal);
+  const consultasSemana = daysWeek * promptsDay * (1 + out.expectedRetries);
+  const energiaSemKwh = (consultasSemana * BASE_WH * out.scaleFactor) / 1000;
+  const emisionesSemKg = energiaSemKwh * FE_MX;
+  const costoSemMxn = energiaSemKwh * TARIFA_MXN;
 
-  const energiaSemanaKwh = (consultasTotalesSemana * model.wh * nnOut.normWords) / 1000;
-  const emisionesSemanaKg = energiaSemanaKwh * model.fe;
-  const costoSemanaMxn = energiaSemanaKwh * model.tarifa;
+  const energiaAnualKwh = energiaSemKwh * 52;
+  const emisionesAnualKg = emisionesSemKg * 52;
+  const costoAnualMxn = costoSemMxn * 52;
 
-  const energiaAnualKwh = energiaSemanaKwh * 52;
-  const emisionesAnualKg = emisionesSemanaKg * 52;
-  const costoAnualMxn = costoSemanaMxn * 52;
+  document.getElementById('kpi-retries').textContent = `${out.expectedRetries.toFixed(2)} reintentos`;
+  document.getElementById('kpi-total-queries').textContent = `Consultas / semana: ${consultasSemana.toFixed(1)}`;
 
-  document.getElementById('kpi-retries').textContent = `${reintentosNeuronal.toFixed(2)} reintentos`;
-  document.getElementById('kpi-total-queries').textContent = `Consultas efectivas por semana: ${consultasTotalesSemana.toFixed(1)}`;
-
-  document.getElementById('kpi-energy').textContent = `${energiaSemanaKwh.toFixed(4)} kWh / sem.`;
+  document.getElementById('kpi-energy').textContent = `${energiaSemKwh.toFixed(4)} kWh / sem.`;
   document.getElementById('kpi-energy-year').textContent = `Anual (52 semanas): ${energiaAnualKwh.toFixed(2)} kWh`;
 
-  document.getElementById('kpi-co2').textContent = `${(emisionesSemanaKg * 1000).toFixed(2)} g CO₂e / sem.`;
+  document.getElementById('kpi-co2').textContent = `${(emisionesSemKg * 1000).toFixed(2)} g CO₂e / sem.`;
   document.getElementById('kpi-co2-year').textContent = `Anual: ${emisionesAnualKg.toFixed(2)} kg CO₂e`;
 
-  document.getElementById('kpi-cost').textContent = `$${costoSemanaMxn.toFixed(3)} MXN / sem.`;
+  document.getElementById('kpi-cost').textContent = `$${costoSemMxn.toFixed(3)} MXN / sem.`;
   document.getElementById('kpi-cost-year').textContent = `Anual: $${costoAnualMxn.toFixed(2)} MXN`;
 
-  const recList = document.getElementById('recommendations-list');
-  recList.innerHTML = '';
-
-  const m = nnOut.metricas;
-  const suggestions = [];
-  if (m.nPalabras < 15) suggestions.push('Amplía la extensión descriptiva del prompt para dar mayor precisión al modelo.');
-  if (m.nOraciones < 2) suggestions.push('Divide la instrucción en dos o más oraciones separadas por punto.');
-  if (!m.tieneLimiteNum) suggestions.push('Incorpora un límite numérico explícito (por ejemplo, cantidad de palabras o elementos).');
-  if (m.signosEstructura < 1) suggestions.push('Usa signos de estructura como dos puntos (:), guiones (-) o paréntesis () para organizar criterios.');
-
-  if (!suggestions.length) {
-    recList.innerHTML = '<li>La red neuronal MLP detecta una estructura textual robusta y menor carga esperada de reintentos.</li>';
-  } else {
-    suggestions.forEach(s => {
-      const li = document.createElement('li');
-      li.textContent = s;
-      recList.appendChild(li);
-    });
-  }
-
-  const optBox = document.getElementById('optimized-box');
-  if (nnOut.predictedClass < 2) {
-    const ahorroPct = Math.round((reintentosNeuronal / (1 + reintentosNeuronal)) * 100);
-    document.getElementById('saving-badge').textContent = `Reducción esperada: -${ahorroPct}%`;
-    document.getElementById('optimized-prompt-text').textContent = buildSuggestedPrompt(text);
-    optBox.style.display = 'block';
-  } else {
-    optBox.style.display = 'none';
-  }
+  const iaName = document.getElementById('ia-select').options[document.getElementById('ia-select').selectedIndex].text;
+  document.getElementById('nn-direct-reading').textContent =
+    `IA seleccionada: ${iaName}. La red neuronal MLP (32, 16, 3) asignó la clase "${etiqueta}" con probabilidad ${conf}% y estimó ${out.expectedRetries.toFixed(2)} reintentos esperados.`;
 }
 
 document.getElementById('btn-evaluate').addEventListener('click', runNeuralEvaluation);
 
-document.getElementById('btn-apply-optimized').addEventListener('click', () => {
-  promptInput.value = document.getElementById('optimized-prompt-text').textContent;
-  syncMetricsChipsOnly();
-  runNeuralEvaluation();
-  showToast('Prompt sugerido evaluado por la red neuronal.');
-});
+function readPromptWithNeuralNetwork() {
+  const txt = nnReaderInput.value.trim();
+  if (!txt) {
+    document.getElementById('nn-reader-output').textContent = 'Escribe un prompt para que la red neuronal lo lea.';
+    return;
+  }
+  const out = model.predict(txt);
+  const labels = ['Deficiente (0)', 'Intermedio (1)', 'Bueno (2)'];
+  document.getElementById('nn-live-stats').textContent = `Clase predicha: ${labels[out.predictedClass]}`;
+  document.getElementById('nn-reader-output').textContent = JSON.stringify({
+    texto_leido: txt,
+    metricas_estructurales: out.metricas,
+    probabilidades_softmax: {
+      deficiente_0: Number(out.probs[0].toFixed(4)),
+      intermedio_1: Number(out.probs[1].toFixed(4)),
+      bueno_2: Number(out.probs[2].toFixed(4))
+    },
+    clasificacion_codigo: out.predictedClass,
+    reintentos_mlp: Number(out.expectedRetries.toFixed(3))
+  }, null, 2);
+}
+
+document.getElementById('btn-read-nn').addEventListener('click', readPromptWithNeuralNetwork);
 
 // =========================================================================
 // 4. SIMULACIÓN EDO (RK4 + CIFRAS OFICIALES DE REFERENCIA)
@@ -813,9 +679,9 @@ function runEdoSimulation() {
   const months = parseInt(document.getElementById('edo-months').value, 10) || 36;
 
   const scenarios = [
-    { id: 'esc_1', nombre: '1. Uso responsable y optimizado', r: 0.0035, q: 0.8165, color: '#c95b7b' },
-    { id: 'esc_2', nombre: '2. Uso habitual — encuesta UNRC', r: 0.0050, q: 1.2932, color: '#8c2344' },
-    { id: 'esc_3', nombre: '3. Crecimiento sin optimización', r: 0.0080, q: 3.5535, color: '#541026' }
+    { id: 'esc_1', nombre: '1. Escenario 1', r: 0.0035, q: 0.8165, color: '#c95b7b' },
+    { id: 'esc_2', nombre: '2. Escenario 2', r: 0.0050, q: 1.2932, color: '#8c2344' },
+    { id: 'esc_3', nombre: '3. Escenario 3', r: 0.0080, q: 3.5535, color: '#541026' }
   ];
 
   const esCasoBase = (K === 1800 && U0 === 450 && [12, 24, 36].includes(months));
@@ -1231,16 +1097,18 @@ function renderAllEmpiricalCharts() {
 }
 
 // =========================================================================
-// 6. INICIALIZACIÓN SEGURA
+// 6. INICIALIZACIÓN
 // =========================================================================
 window.addEventListener('DOMContentLoaded', () => {
   try {
-    document.getElementById('nn-acc-label').textContent = `${mlpPipeline.testAccuracy}% (loss ${mlpPipeline.testLoss.toFixed(3)})`;
-    applyUserProfile(true);
-    updateModelCoefficients();
+    document.getElementById('nn-acc-label').textContent = `${model.testAccuracy}% (loss ${model.testLoss.toFixed(3)})`;
+    promptInput.value = 'Actua como analista de datos. Analiza el consumo energetico de centros de datos en el contexto de estudiantes universitarios con el objetivo de reducir emisiones. Presenta los resultados en una tabla comparativa de maximo 200 palabras y cita fuentes verificables.';
+    nnReaderInput.value = promptInput.value;
+    syncMetricBoxes();
     runNeuralEvaluation();
+    readPromptWithNeuralNetwork();
     runEdoSimulation();
   } catch (err) {
-    console.error('Error al inicializar la aplicación:', err);
+    console.error('Error al inicializar:', err);
   }
 });
