@@ -29,18 +29,15 @@
       </div>
 
       <div class="header-controls">
-        <!-- Interruptor Modo Usuario / Modo Desarrollador -->
         <button id="btn-dev-mode" class="btn-secondary small dev-toggle-btn" type="button" aria-pressed="false" title="Alternar entre vista amigable y modo desarrollador completo">
           <i class="fas fa-user-check" id="dev-mode-icon"></i>
           <span id="dev-mode-label">Modo usuario</span>
         </button>
 
-        <!-- Botón de tema claro / oscuro -->
         <button id="btn-theme" class="icon-btn" type="button" title="Cambiar tema claro u oscuro" aria-label="Cambiar tema">
           <i class="fas fa-sun" id="theme-icon"></i>
         </button>
 
-        <!-- Selector tipo rueda RGB adaptativo al tema (claro u oscuro) -->
         <div class="rgb-wheel-wrapper" title="Elegir tono de color adaptativo al tema">
           <label for="rgb-color-picker" class="rgb-wheel-btn" aria-label="Selector de color RGB">
             <span class="rgb-ring"></span>
@@ -51,7 +48,6 @@
       </div>
     </header>
 
-    <!-- Navegación principal -->
     <nav class="tabs-nav" role="tablist">
       <button class="tab-btn active" data-tab="tab-evaluador" role="tab" aria-selected="true">
         <i class="fas fa-calculator"></i> 1. Calculadora de prompts
@@ -61,7 +57,6 @@
         <i class="fas fa-layer-group"></i> 2. Estructura de un prompt
       </button>
 
-      <!-- Pestañas visibles principalmente en Modo Desarrollador -->
       <button class="tab-btn dev-only-tab" data-tab="tab-red-neuronal" role="tab" aria-selected="false">
         <i class="fas fa-code"></i> 3. Código y lectura MLP
       </button>
@@ -74,7 +69,6 @@
         <i class="fas fa-chart-bar"></i> 5. Gráficas y análisis
       </button>
 
-      <!-- Pestaña desplegable: Aporta nuestro proyecto -->
       <div class="dropdown-tab" id="dropdown-aporta">
         <button type="button" class="tab-btn dropdown-trigger" id="btn-aporta-dropdown" aria-expanded="false" aria-haspopup="true">
           <i class="fas fa-poll-h"></i> Aporta nuestro proyecto <i class="fas fa-chevron-down caret-icon"></i>
@@ -98,7 +92,7 @@
     </nav>
 
     <!-- ============================================================== -->
-    <!-- PESTAÑA 1: CALCULADORA ECO-PROMPT MX + EJEMPLOS PEEM / DEFICIENTE -->
+    <!-- PESTAÑA 1: CALCULADORA ECO-PROMPT MX + GRÁFICA DE CONSUMO POR IA -->
     <!-- ============================================================== -->
     <section id="tab-evaluador" class="tab-content active">
       <div class="two-col-grid">
@@ -110,7 +104,6 @@
             <span class="badge">Eco-Prompt MX</span>
           </div>
 
-          <!-- Botones para cargar prompt PEEM eficiente o prompt deficiente -->
           <div class="prompt-presets-bar">
             <button type="button" id="btn-load-peem" class="btn-preset peem">
               <i class="fas fa-check-circle"></i> Generar prompt eficiente (PEEM)
@@ -123,9 +116,9 @@
           <div class="form-group">
             <label for="escenario-select">Escenario de consumo energético</label>
             <select id="escenario-select">
-              <option value="bajo">Bajo — 0.24 Wh por consulta</option>
-              <option value="promedio" selected>Promedio — 0.34 Wh por consulta</option>
-              <option value="alto">Alto — 0.50 Wh por consulta</option>
+              <option value="bajo">Bajo (ej. Gemini) — 0.24 Wh por consulta</option>
+              <option value="promedio" selected>Medio (ej. ChatGPT / promedio) — 0.34 Wh por consulta</option>
+              <option value="alto">Alto (ej. Claude / razonamiento) — 0.50 Wh por consulta</option>
             </select>
           </div>
 
@@ -177,7 +170,6 @@
             <i class="fas fa-bolt"></i> Calcular impacto y calidad del prompt
           </button>
 
-          <!-- Vista subrayada por colores según la estructura de un buen prompt -->
           <div class="highlighted-prompt-box mt-16">
             <div class="highlighted-header">
               <span><i class="fas fa-highlighter"></i> Lectura subrayada de tu prompt</span>
@@ -192,7 +184,7 @@
           </div>
         </div>
 
-        <!-- Columna derecha: Estimación de huella y clasificación -->
+        <!-- Columna derecha: Estimación de huella y salida directa del MLP -->
         <div class="card">
           <div class="card-header">
             <h2><i class="fas fa-chart-pie"></i> Estimación de huella y claridad</h2>
@@ -255,60 +247,27 @@
 
       </div>
 
-      <!-- Tabla obligatoria: Herramientas de IA en la encuesta y valores diferenciados por escenario -->
+      <!-- Gráfica de barras comparativa de consumo por IA (Bajo / Medio / Alto) -->
       <div class="card mt-20">
         <div class="card-header">
-          <h3><i class="fas fa-layer-group"></i> Herramientas de IA en la encuesta y valores de calculadora por escenario</h3>
-          <span class="badge">Valores diferenciados por IA</span>
+          <h3><i class="fas fa-chart-bar"></i> Consumo energético por consulta según herramienta de IA (Bajo, Medio y Alto)</h3>
+          <span class="badge">Wh por consulta de texto</span>
         </div>
-        <div class="table-responsive">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Herramienta de IA</th>
-                <th>Presencia en encuesta</th>
-                <th>Escenario Bajo</th>
-                <th>Escenario Promedio</th>
-                <th>Escenario Alto</th>
-                <th>Emisión y tarifa de referencia</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Gemini</strong></td>
-                <td>Principal (mayor adopción)</td>
-                <td>0.24 Wh / consulta</td>
-                <td>0.34 Wh / consulta</td>
-                <td>0.48 Wh / consulta</td>
-                <td>0.438 kg CO₂e/kWh · $3.80 MXN/kWh</td>
-              </tr>
-              <tr>
-                <td><strong>ChatGPT</strong></td>
-                <td>Segunda mayor adopción</td>
-                <td>0.28 Wh / consulta</td>
-                <td>0.42 Wh / consulta</td>
-                <td>0.65 Wh / consulta</td>
-                <td>0.438 kg CO₂e/kWh · $3.80 MXN/kWh</td>
-              </tr>
-              <tr>
-                <td><strong>Claude</strong></td>
-                <td>Adopción minoritaria</td>
-                <td>0.32 Wh / consulta</td>
-                <td>0.58 Wh / consulta</td>
-                <td>0.95 Wh / consulta</td>
-                <td>0.438 kg CO₂e/kWh · $3.80 MXN/kWh</td>
-              </tr>
-              <tr>
-                <td><strong>Otros</strong></td>
-                <td>Uso complementario / alternativo</td>
-                <td>0.20 Wh / consulta</td>
-                <td>0.38 Wh / consulta</td>
-                <td>0.75 Wh / consulta</td>
-                <td>0.438 kg CO₂e/kWh · $3.80 MXN/kWh</td>
-              </tr>
-            </tbody>
-          </table>
+
+        <div class="ia-tier-pills">
+          <span class="tier-pill tier-bajo"><strong>Consumo Bajo:</strong> Gemini (~0.24 Wh)</span>
+          <span class="tier-pill tier-medio"><strong>Consumo Medio:</strong> ChatGPT (~0.34 – 0.43 Wh)</span>
+          <span class="tier-pill tier-variable"><strong>Consumo Variable:</strong> Otros (~0.38 Wh)</span>
+          <span class="tier-pill tier-alto"><strong>Consumo Alto:</strong> Claude (~0.95 Wh)</span>
         </div>
+
+        <div class="chart-container small-chart">
+          <canvas id="chart-ia-consumo-barras"></canvas>
+        </div>
+
+        <p class="chart-footnote">
+          Clasificación referencial por consulta de texto: Gemini (0.24 Wh, medición oficial Google), ChatGPT (0.34 Wh reportado por OpenAI / ~0.43 Wh en benchmark GPT-4o), Otros (0.38 Wh promedio de modelos alternativos) y Claude (0.95 Wh estimado en benchmark independiente para Claude 3.7 Sonnet).
+        </p>
       </div>
     </section>
 
@@ -337,31 +296,30 @@
             <span class="hl-tag hl-proposito">2. Propósito / Tarea</span>
             <h3>Qué acción concreta debe realizar</h3>
             <p>Indica con claridad el objetivo central: analizar, comparar, resumir, diagnosticar o estructurar.</p>
-            <div class="struct-example-mini">Ejemplo: <mark class="mark-proposito">Analiza el consumo eléctrico de inferencia y cómo reducir reintentos.</mark></div>
+            <div class="struct-example-mini">Ejemplo: <mark class="mark-proposito">Analiza el consumo energético de centros de datos con el objetivo de reducir emisiones.</mark></div>
           </div>
 
           <div class="struct-card s-estructura">
             <span class="hl-tag hl-estructura">3. Estructura y límite</span>
             <h3>Formato de salida y extensión</h3>
             <p>Especifica tabla, pasos, viñetas o límite de extensión para obtener respuestas directas sin rodeos.</p>
-            <div class="struct-example-mini">Ejemplo: <mark class="mark-estructura">Preséntalo en una tabla de máximo 180 palabras.</mark></div>
+            <div class="struct-example-mini">Ejemplo: <mark class="mark-estructura">Presenta los resultados en una tabla comparativa de máximo 180 palabras.</mark></div>
           </div>
 
           <div class="struct-card s-contexto">
             <span class="hl-tag hl-contexto">4. Contexto / Criterio</span>
             <h3>Entorno y condiciones de validez</h3>
             <p>Aporta el marco situacional o regla de rigor (por ejemplo, contexto universitario o fuentes verificables).</p>
-            <div class="struct-example-mini">Ejemplo: <mark class="mark-contexto">En contexto universitario y citando fuentes verificables.</mark></div>
+            <div class="struct-example-mini">Ejemplo: <mark class="mark-contexto">En el contexto de estudiantes universitarios y cita fuentes verificables.</mark></div>
           </div>
         </div>
       </div>
 
-      <!-- Ejemplos comparativos subrayados que alimentan la calculadora -->
       <div class="two-col-grid">
         <div class="card">
           <div class="card-header">
             <h3><i class="fas fa-check-circle"></i> Ejemplo de prompt eficiente (PEEM)</h3>
-            <span class="badge">Menor reintento</span>
+            <span class="badge">Evaluado como Bueno por el MLP</span>
           </div>
           <p class="subrayado-render" id="ejemplo-peem-subrayado"></p>
           <button type="button" class="btn-secondary mt-16" id="btn-usar-peem-en-calc">
@@ -372,7 +330,7 @@
         <div class="card">
           <div class="card-header">
             <h3><i class="fas fa-exclamation-circle"></i> Ejemplo de prompt deficiente</h3>
-            <span class="badge">Mayor reintento</span>
+            <span class="badge">Evaluado como Deficiente por el MLP</span>
           </div>
           <p class="subrayado-render" id="ejemplo-deficiente-subrayado"></p>
           <button type="button" class="btn-secondary mt-16" id="btn-usar-deficiente-en-calc">
@@ -392,7 +350,7 @@
           <span class="badge">TF-IDF (1,2) + métricas -> MLP (32, 16, 3)</span>
         </div>
         <p class="section-desc">
-          Arquitectura supervisada de referencia utilizada para clasificar prompts según su estructura y estimar reintentos.
+          Arquitectura supervisada original utilizada para clasificar prompts según su estructura y estimar reintentos.
         </p>
         <pre class="python-code-block" id="python-nn-code-block">import re
 from datetime import datetime, timezone
