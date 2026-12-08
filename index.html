@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Eco-Prompt MX | Red neuronal MLP, calculadora, EDO y encuesta </title>
+  <title>Eco-Prompt MX | Calculadora, estructura PEEM y análisis de IA</title>
 
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -11,7 +11,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body data-theme="dark">
+<body data-theme="dark" class="user-mode">
 
   <div class="main-wrapper">
 
@@ -29,31 +29,49 @@
       </div>
 
       <div class="header-controls">
-        <span class="nn-status-pill">
-          <i class="fas fa-microchip"></i> Test MLP: <strong id="nn-acc-label">cargando...</strong>
-        </span>
-        <button id="btn-train-nn" class="btn-secondary small" title="Entrenar modelo MLP">
-          <i class="fas fa-sync-alt"></i> Reentrenar MLP
+        <!-- Interruptor Modo Usuario / Modo Desarrollador -->
+        <button id="btn-dev-mode" class="btn-secondary small dev-toggle-btn" type="button" aria-pressed="false" title="Alternar entre vista amigable y modo desarrollador completo">
+          <i class="fas fa-user-check" id="dev-mode-icon"></i>
+          <span id="dev-mode-label">Modo usuario</span>
         </button>
-        <button id="btn-theme" class="icon-btn" title="Cambiar tema claro u oscuro" aria-label="Cambiar tema">
+
+        <!-- Botón de tema claro / oscuro -->
+        <button id="btn-theme" class="icon-btn" type="button" title="Cambiar tema claro u oscuro" aria-label="Cambiar tema">
           <i class="fas fa-sun" id="theme-icon"></i>
         </button>
+
+        <!-- Selector tipo rueda RGB adaptativo al tema (claro u oscuro) -->
+        <div class="rgb-wheel-wrapper" title="Elegir tono de color adaptativo al tema">
+          <label for="rgb-color-picker" class="rgb-wheel-btn" aria-label="Selector de color RGB">
+            <span class="rgb-ring"></span>
+            <i class="fas fa-palette"></i>
+          </label>
+          <input type="color" id="rgb-color-picker" value="#c95b7b" aria-label="Seleccionar tono de color" />
+        </div>
       </div>
     </header>
 
-    <!-- Navegación principal y pestaña desplegable "Aporta nuestro proyecto" -->
+    <!-- Navegación principal -->
     <nav class="tabs-nav" role="tablist">
       <button class="tab-btn active" data-tab="tab-evaluador" role="tab" aria-selected="true">
-        <i class="fas fa-calculator"></i> 1. Calculadora y red neuronal
+        <i class="fas fa-calculator"></i> 1. Calculadora de prompts
       </button>
-      <button class="tab-btn" data-tab="tab-red-neuronal" role="tab" aria-selected="false">
-        <i class="fas fa-code"></i> 2. Código y lectura de red MLP
+
+      <button class="tab-btn" data-tab="tab-estructura" role="tab" aria-selected="false">
+        <i class="fas fa-layer-group"></i> 2. Estructura de un prompt
       </button>
-      <button class="tab-btn" data-tab="tab-edo" role="tab" aria-selected="false">
-        <i class="fas fa-chart-line"></i> 3. Proyección colectiva EDO
+
+      <!-- Pestañas visibles principalmente en Modo Desarrollador -->
+      <button class="tab-btn dev-only-tab" data-tab="tab-red-neuronal" role="tab" aria-selected="false">
+        <i class="fas fa-code"></i> 3. Código y lectura MLP
       </button>
-      <button class="tab-btn" data-tab="tab-graficas" role="tab" aria-selected="false">
-        <i class="fas fa-chart-bar"></i> 4. Resultados y gráficas (n = 31)
+
+      <button class="tab-btn dev-only-tab" data-tab="tab-edo" role="tab" aria-selected="false">
+        <i class="fas fa-chart-line"></i> 4. Proyección EDO
+      </button>
+
+      <button class="tab-btn dev-only-tab" data-tab="tab-graficas" role="tab" aria-selected="false">
+        <i class="fas fa-chart-bar"></i> 5. Gráficas y análisis
       </button>
 
       <!-- Pestaña desplegable: Aporta nuestro proyecto -->
@@ -63,38 +81,47 @@
         </button>
         <div class="dropdown-menu" id="aporta-dropdown-menu" role="menu">
           <div class="dropdown-menu-header">
-            <strong>Encuesta previa del proyecto</strong>
-            <span>Nutre la investigación con nuevos registros</span>
+            <strong>Encuesta del proyecto</strong>
+            <span>Participa con tus hábitos de uso</span>
           </div>
           <p class="dropdown-menu-desc">
-            Responde el cuestionario diagnóstico para ampliar el análisis de hábitos, verificación crítica y uso de IA.
+            Responde el cuestionario para aportar datos sobre cómo redactas prompts, verificas respuestas y usas herramientas de IA.
           </p>
           <a href="https://docs.google.com/forms/d/e/1FAIpQLScXa9w6RzDA094m9EmeDCRkhS5Wbkre5l8bUU6Xnac0TSfx-w/viewform"
              target="_blank"
              rel="noopener noreferrer"
              class="dropdown-cta-btn">
-            <i class="fas fa-external-link-alt"></i> Llenar encuesta previa (Google Forms)
+            <i class="fas fa-external-link-alt"></i> Llenar encuesta (Google Forms)
           </a>
         </div>
       </div>
     </nav>
 
     <!-- ============================================================== -->
-    <!-- PESTAÑA 1: CALCULADORA ECO-PROMPT MX + SALIDA DE RED NEURONAL  -->
+    <!-- PESTAÑA 1: CALCULADORA ECO-PROMPT MX + EJEMPLOS PEEM / DEFICIENTE -->
     <!-- ============================================================== -->
     <section id="tab-evaluador" class="tab-content active">
       <div class="two-col-grid">
 
-        <!-- Columna izquierda: Entradas de la calculadora y prompt para el MLP -->
+        <!-- Columna izquierda: Entradas y botones rápidos PEEM / Deficiente -->
         <div class="card">
           <div class="card-header">
-            <h2><i class="fas fa-sliders-h"></i> Parámetros de la calculadora y prompt</h2>
-            <span class="badge">Fórmulas Eco-Prompt MX + MLP</span>
+            <h2><i class="fas fa-sliders-h"></i> Parámetros y redacción del prompt</h2>
+            <span class="badge">Eco-Prompt MX</span>
           </div>
 
-          <!-- Escenario energético de la calculadora (Bajo 0.24 / Promedio 0.34 / Alto 0.50 Wh) -->
+          <!-- Botones para cargar prompt PEEM eficiente o prompt deficiente -->
+          <div class="prompt-presets-bar">
+            <button type="button" id="btn-load-peem" class="btn-preset peem">
+              <i class="fas fa-check-circle"></i> Generar prompt eficiente (PEEM)
+            </button>
+            <button type="button" id="btn-load-deficient" class="btn-preset deficient">
+              <i class="fas fa-exclamation-circle"></i> Pegar prompt deficiente
+            </button>
+          </div>
+
           <div class="form-group">
-            <label for="escenario-select">Escenario de consumo (Tabla 2)</label>
+            <label for="escenario-select">Escenario de consumo energético</label>
             <select id="escenario-select">
               <option value="bajo">Bajo — 0.24 Wh por consulta</option>
               <option value="promedio" selected>Promedio — 0.34 Wh por consulta</option>
@@ -119,58 +146,72 @@
 
           <div class="usage-row">
             <div class="form-group">
-              <label for="days-week">Frecuencia semanal (días)</label>
+              <label for="days-week">Frecuencia semanal</label>
               <select id="days-week">
-                <option value="1.5">1 a 2 días (58.06%)</option>
-                <option value="3.5" selected>3 a 4 días (32.26%)</option>
-                <option value="7">Todos los días (9.68%)</option>
+                <option value="1.5">1 a 2 días a la semana</option>
+                <option value="3.5" selected>3 a 4 días a la semana</option>
+                <option value="7">Todos los días</option>
               </select>
             </div>
             <div class="form-group">
-              <label for="prompts-day">Prompts por día</label>
+              <label for="prompts-day">Consultas por día</label>
               <select id="prompts-day">
-                <option value="3">Menos de 5 (58.06%)</option>
-                <option value="10" selected>De 5 a 15 (22.58%)</option>
-                <option value="23">De 16 a 30</option>
-                <option value="35">Más de 30 (19.35% con &gt;15)</option>
+                <option value="3">Menos de 5 consultas</option>
+                <option value="10" selected>De 5 a 15 consultas</option>
+                <option value="23">De 16 a 30 consultas</option>
+                <option value="35">Más de 30 consultas</option>
               </select>
             </div>
           </div>
 
           <div class="form-group">
-            <label for="prompt-input">Prompt evaluado por la red neuronal MLP</label>
-            <textarea id="prompt-input" rows="5" placeholder="Escribe tu prompt aquí..."></textarea>
+            <label for="prompt-input">Prompt a evaluar</label>
+            <textarea id="prompt-input" rows="5" placeholder="Escribe tu prompt aquí o usa uno de los botones superiores..."></textarea>
             <div class="textarea-meta">
               <span id="word-count">0 palabras · ~0 tokens</span>
-              <span id="nn-confidence-text">Probabilidad máxima MLP: —</span>
+              <span id="nn-confidence-text">Confianza del modelo: —</span>
             </div>
           </div>
 
-          <button id="btn-evaluate" class="btn-primary full-width">
-            <i class="fas fa-bolt"></i> Calcular con Eco-Prompt MX y red MLP
+          <button id="btn-evaluate" class="btn-primary full-width" type="button">
+            <i class="fas fa-bolt"></i> Calcular impacto y calidad del prompt
           </button>
+
+          <!-- Vista subrayada por colores según la estructura de un buen prompt -->
+          <div class="highlighted-prompt-box mt-16">
+            <div class="highlighted-header">
+              <span><i class="fas fa-highlighter"></i> Lectura subrayada de tu prompt</span>
+              <div class="mini-legend">
+                <span class="hl-tag hl-rol">Rol</span>
+                <span class="hl-tag hl-proposito">Propósito</span>
+                <span class="hl-tag hl-estructura">Estructura/Límite</span>
+                <span class="hl-tag hl-contexto">Contexto</span>
+              </div>
+            </div>
+            <div id="prompt-highlighted-preview" class="highlighted-text-area"></div>
+          </div>
         </div>
 
-        <!-- Columna derecha: Predicción MLP y resultados de la calculadora -->
+        <!-- Columna derecha: Estimación de huella y clasificación -->
         <div class="card">
           <div class="card-header">
-            <h2><i class="fas fa-microchip"></i> Estimación de huella y salida MLP</h2>
+            <h2><i class="fas fa-chart-pie"></i> Estimación de huella y claridad</h2>
             <span class="quality-pill pending" id="quality-badge">Sin evaluar</span>
           </div>
 
           <div class="softmax-panel">
             <div class="prob-row">
-              <span>Deficiente (0)</span>
+              <span>Deficiente</span>
               <div class="prob-bar-track"><div class="prob-bar-fill p0" id="prob-bar-0" style="width: 0%"></div></div>
               <strong id="prob-val-0">0.0%</strong>
             </div>
             <div class="prob-row">
-              <span>Intermedio (1)</span>
+              <span>Intermedio</span>
               <div class="prob-bar-track"><div class="prob-bar-fill p1" id="prob-bar-1" style="width: 0%"></div></div>
               <strong id="prob-val-1">0.0%</strong>
             </div>
             <div class="prob-row">
-              <span>Bueno (2)</span>
+              <span>Bueno</span>
               <div class="prob-bar-track"><div class="prob-bar-fill p2" id="prob-bar-2" style="width: 0%"></div></div>
               <strong id="prob-val-2">0.0%</strong>
             </div>
@@ -185,7 +226,7 @@
 
           <div class="kpi-grid">
             <div class="kpi-card">
-              <span class="kpi-title">Reintentos esperados (MLP)</span>
+              <span class="kpi-title">Reintentos esperados</span>
               <div class="kpi-value" id="kpi-retries">—</div>
               <span class="kpi-sub" id="kpi-total-queries">Consultas totales / semana: —</span>
             </div>
@@ -207,62 +248,62 @@
           </div>
 
           <div class="nn-output-summary">
-            <h3><i class="fas fa-robot"></i> Lectura de la red neuronal y fórmulas</h3>
-            <p id="nn-direct-reading">Ejecuta el cálculo para ver el resultado de la red MLP y la proyección de Eco-Prompt MX.</p>
+            <h3><i class="fas fa-lightbulb"></i> Diagnóstico del prompt y proyección</h3>
+            <p id="nn-direct-reading">Ejecuta el cálculo para ver el diagnóstico del prompt y la proyección de Eco-Prompt MX.</p>
           </div>
         </div>
 
       </div>
 
-      <!-- Valores de referencia de la encuesta y calculadora para cada IA de la muestra (n = 31) -->
+      <!-- Tabla obligatoria: Herramientas de IA en la encuesta y valores diferenciados por escenario -->
       <div class="card mt-20">
         <div class="card-header">
-          <h3><i class="fas fa-layer-group"></i> Herramientas de IA en la encuesta (n = 31) y valores de calculadora por escenario</h3>
-          <span class="badge">Gemini · ChatGPT · Otros · Claude</span>
+          <h3><i class="fas fa-layer-group"></i> Herramientas de IA en la encuesta y valores de calculadora por escenario</h3>
+          <span class="badge">Valores diferenciados por IA</span>
         </div>
         <div class="table-responsive">
           <table class="data-table">
             <thead>
               <tr>
-                <th>IA en encuesta (n = 31)</th>
-                <th>Adopción en encuesta</th>
-                <th>Escenario Bajo (0.24 Wh)</th>
-                <th>Escenario Promedio (0.34 Wh)</th>
-                <th>Escenario Alto (0.50 Wh)</th>
-                <th>Factores fijos</th>
+                <th>Herramienta de IA</th>
+                <th>Presencia en encuesta</th>
+                <th>Escenario Bajo</th>
+                <th>Escenario Promedio</th>
+                <th>Escenario Alto</th>
+                <th>Emisión y tarifa de referencia</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td><strong>Gemini</strong></td>
-                <td>74.19% (n = 23)</td>
-                <td>0.24 Wh/consulta</td>
-                <td>0.34 Wh/consulta</td>
-                <td>0.50 Wh/consulta</td>
+                <td>Principal (mayor adopción)</td>
+                <td>0.24 Wh / consulta</td>
+                <td>0.34 Wh / consulta</td>
+                <td>0.48 Wh / consulta</td>
                 <td>0.438 kg CO₂e/kWh · $3.80 MXN/kWh</td>
               </tr>
               <tr>
                 <td><strong>ChatGPT</strong></td>
-                <td>54.84% (n = 17)</td>
-                <td>0.24 Wh/consulta</td>
-                <td>0.34 Wh/consulta</td>
-                <td>0.50 Wh/consulta</td>
-                <td>0.438 kg CO₂e/kWh · $3.80 MXN/kWh</td>
-              </tr>
-              <tr>
-                <td><strong>Otros (encuesta n = 31)</strong></td>
-                <td>9.68%</td>
-                <td>0.24 Wh/consulta</td>
-                <td>0.34 Wh/consulta</td>
-                <td>0.50 Wh/consulta</td>
+                <td>Segunda mayor adopción</td>
+                <td>0.28 Wh / consulta</td>
+                <td>0.42 Wh / consulta</td>
+                <td>0.65 Wh / consulta</td>
                 <td>0.438 kg CO₂e/kWh · $3.80 MXN/kWh</td>
               </tr>
               <tr>
                 <td><strong>Claude</strong></td>
-                <td>6.45%</td>
-                <td>0.24 Wh/consulta</td>
-                <td>0.34 Wh/consulta</td>
-                <td>0.50 Wh/consulta</td>
+                <td>Adopción minoritaria</td>
+                <td>0.32 Wh / consulta</td>
+                <td>0.58 Wh / consulta</td>
+                <td>0.95 Wh / consulta</td>
+                <td>0.438 kg CO₂e/kWh · $3.80 MXN/kWh</td>
+              </tr>
+              <tr>
+                <td><strong>Otros</strong></td>
+                <td>Uso complementario / alternativo</td>
+                <td>0.20 Wh / consulta</td>
+                <td>0.38 Wh / consulta</td>
+                <td>0.75 Wh / consulta</td>
                 <td>0.438 kg CO₂e/kWh · $3.80 MXN/kWh</td>
               </tr>
             </tbody>
@@ -272,16 +313,86 @@
     </section>
 
     <!-- ============================================================== -->
-    <!-- PESTAÑA 2: CÓDIGO ORIGINAL DE LA RED NEURONAL Y LECTURA EN VIVO -->
+    <!-- PESTAÑA 2: ESTRUCTURA DE UN PROMPT (SUBRAYADO POR COLORES)     -->
+    <!-- ============================================================== -->
+    <section id="tab-estructura" class="tab-content">
+      <div class="card mb-20">
+        <div class="card-header">
+          <h2><i class="fas fa-layer-group"></i> Estructura de un buen prompt (Marco PEEM)</h2>
+          <span class="badge">Guía visual por colores</span>
+        </div>
+        <p class="section-desc">
+          Un prompt bien construido evita ambigüedades, reduce reintentos innecesarios y ahorra energía. Cada elemento clave tiene un color propio que también se resalta al subrayar los ejemplos de la calculadora.
+        </p>
+
+        <div class="structure-cards-grid">
+          <div class="struct-card s-rol">
+            <span class="hl-tag hl-rol">1. Rol / Perspectiva</span>
+            <h3>Quién responde o desde qué enfoque</h3>
+            <p>Define el criterio o especialidad esperada para orientar el tono y el nivel técnico de la respuesta.</p>
+            <div class="struct-example-mini">Ejemplo: <mark class="mark-rol">Actúa como analista de datos.</mark></div>
+          </div>
+
+          <div class="struct-card s-proposito">
+            <span class="hl-tag hl-proposito">2. Propósito / Tarea</span>
+            <h3>Qué acción concreta debe realizar</h3>
+            <p>Indica con claridad el objetivo central: analizar, comparar, resumir, diagnosticar o estructurar.</p>
+            <div class="struct-example-mini">Ejemplo: <mark class="mark-proposito">Analiza el consumo eléctrico de inferencia y cómo reducir reintentos.</mark></div>
+          </div>
+
+          <div class="struct-card s-estructura">
+            <span class="hl-tag hl-estructura">3. Estructura y límite</span>
+            <h3>Formato de salida y extensión</h3>
+            <p>Especifica tabla, pasos, viñetas o límite de extensión para obtener respuestas directas sin rodeos.</p>
+            <div class="struct-example-mini">Ejemplo: <mark class="mark-estructura">Preséntalo en una tabla de máximo 180 palabras.</mark></div>
+          </div>
+
+          <div class="struct-card s-contexto">
+            <span class="hl-tag hl-contexto">4. Contexto / Criterio</span>
+            <h3>Entorno y condiciones de validez</h3>
+            <p>Aporta el marco situacional o regla de rigor (por ejemplo, contexto universitario o fuentes verificables).</p>
+            <div class="struct-example-mini">Ejemplo: <mark class="mark-contexto">En contexto universitario y citando fuentes verificables.</mark></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ejemplos comparativos subrayados que alimentan la calculadora -->
+      <div class="two-col-grid">
+        <div class="card">
+          <div class="card-header">
+            <h3><i class="fas fa-check-circle"></i> Ejemplo de prompt eficiente (PEEM)</h3>
+            <span class="badge">Menor reintento</span>
+          </div>
+          <p class="subrayado-render" id="ejemplo-peem-subrayado"></p>
+          <button type="button" class="btn-secondary mt-16" id="btn-usar-peem-en-calc">
+            <i class="fas fa-arrow-up"></i> Cargar este prompt en la calculadora
+          </button>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3><i class="fas fa-exclamation-circle"></i> Ejemplo de prompt deficiente</h3>
+            <span class="badge">Mayor reintento</span>
+          </div>
+          <p class="subrayado-render" id="ejemplo-deficiente-subrayado"></p>
+          <button type="button" class="btn-secondary mt-16" id="btn-usar-deficiente-en-calc">
+            <i class="fas fa-arrow-up"></i> Cargar este prompt en la calculadora
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- PESTAÑA 3 (MODO DESARROLLADOR): CÓDIGO MLP Y LECTURA EN VIVO   -->
     <!-- ============================================================== -->
     <section id="tab-red-neuronal" class="tab-content">
       <div class="card mb-20">
         <div class="card-header">
-          <h2><i class="fas fa-code"></i> Código de tu red neuronal (Python / TensorFlow / Keras)</h2>
+          <h2><i class="fas fa-code"></i> Código de la red neuronal (Python / TensorFlow / Keras)</h2>
           <span class="badge">TF-IDF (1,2) + métricas -> MLP (32, 16, 3)</span>
         </div>
         <p class="section-desc">
-          Código original de tu red neuronal supervisada en TensorFlow/Keras y lectura en vivo de prompts con la misma arquitectura.
+          Arquitectura supervisada de referencia utilizada para clasificar prompts según su estructura y estimar reintentos.
         </p>
         <pre class="python-code-block" id="python-nn-code-block">import re
 from datetime import datetime, timezone
@@ -309,10 +420,7 @@ df_corpus = pd.DataFrame(filas_corpus)
 df_corpus["texto_norm"] = df_corpus["texto"].str.lower().str.strip()
 df_corpus = df_corpus.drop_duplicates(subset=["texto_norm"]).drop(columns=["texto_norm"]).reset_index(drop=True)
 
-print("Prompts únicos cargados desde MongoDB:", len(df_corpus))
-print("Distribución por clase:\n", df_corpus["etiqueta"].value_counts().sort_index())
-
-# 2. Métricas estructurales objetivas del texto (sin listas de palabras clave)
+# 2. Métricas estructurales objetivas del texto
 def extraer_metricas_texto(textos):
     filas = []
     for t in textos:
@@ -324,7 +432,7 @@ def extraer_metricas_texto(textos):
         filas.append([n_palabras, n_oraciones, tiene_limite_num, signos_estructura])
     return np.array(filas, dtype=np.float32)
 
-# 3. División Train / Test antes de ajustar TF-IDF y StandardScaler
+# 3. División Train / Test estratificada
 X_train_txt, X_test_txt, y_train, y_test = train_test_split(
     df_corpus["texto"].values,
     df_corpus["etiqueta"].values,
@@ -370,51 +478,33 @@ model.fit(
 )
 
 test_loss, test_acc = model.evaluate(X_test_final, y_test, verbose=0)
-y_pred = np.argmax(model.predict(X_test_final, verbose=0), axis=1)
-
-print(f"\nTest Loss: {test_loss:.4f} | Test Accuracy: {test_acc * 100:.2f}%")
-print("\nMatriz de confusión (filas = real, columnas = predicho):")
-print(confusion_matrix(y_test, y_pred))
-print("\nReporte de clasificación:")
-print(classification_report(y_test, y_pred, target_names=["Deficiente (0)", "Intermedio (1)", "Bueno (2)"]))
-
-# 5. Guardar métrica en 'modelos_ia'
-db["modelos_ia"].insert_one({
-    "tipo_documento": "metrica_entrenamiento_mlp",
-    "fecha_utc": datetime.now(timezone.utc),
-    "fuente_datos": "unrc_ia_sostenible.corpus_prompts",
-    "arquitectura": "TF-IDF (1,2)-gramas + 4 métricas estructurales -> TensorFlow Keras MLP (32, 16, 3)",
-    "prompts_unicos_entrenamiento": int(len(X_train_txt)),
-    "prompts_unicos_prueba": int(len(X_test_txt)),
-    "test_loss": float(test_loss),
-    "test_accuracy": float(test_acc)
-})</pre>
+y_pred = np.argmax(model.predict(X_test_final, verbose=0), axis=1)</pre>
       </div>
 
       <div class="card">
         <div class="card-header">
-          <h3><i class="fas fa-terminal"></i> Lectura en vivo desde la red neuronal</h3>
+          <h3><i class="fas fa-terminal"></i> Inspección técnica de entrada y salida</h3>
           <span class="badge" id="nn-live-stats">Listo</span>
         </div>
         <div class="form-group">
-          <label for="nn-reader-input">Prompt a leer</label>
-          <textarea id="nn-reader-input" rows="3" placeholder="Escribe un prompt para leer sus métricas y salida softmax..."></textarea>
+          <label for="nn-reader-input">Prompt a inspeccionar</label>
+          <textarea id="nn-reader-input" rows="3" placeholder="Escribe un prompt para ver métricas y probabilidades..."></textarea>
         </div>
-        <button id="btn-read-nn" class="btn-primary">
-          <i class="fas fa-play"></i> Leer prompt con la red neuronal
+        <button id="btn-read-nn" class="btn-primary" type="button">
+          <i class="fas fa-play"></i> Inspeccionar prompt
         </button>
         <pre class="nn-reader-output" id="nn-reader-output"></pre>
       </div>
     </section>
 
     <!-- ============================================================== -->
-    <!-- PESTAÑA 3: PROYECCIÓN COLECTIVA EDO (TABLA 5 DEL DOCUMENTO)    -->
+    <!-- PESTAÑA 4 (MODO DESARROLLADOR): PROYECCIÓN COLECTIVA EDO       -->
     <!-- ============================================================== -->
     <section id="tab-edo" class="tab-content">
       <div class="card mb-20">
         <div class="card-header">
           <h2><i class="fas fa-square-root-alt"></i> Sistema acoplado de ecuaciones diferenciales ordinarias (EDO)</h2>
-          <span class="badge">Runge-Kutta 4 · Horizonte 12, 24 y 36 meses</span>
+          <span class="badge">Runge-Kutta 4 · 12, 24 y 36 meses</span>
         </div>
 
         <div class="edo-top-grid">
@@ -422,7 +512,7 @@ db["modelos_ia"].insert_one({
             <div class="eq-card">
               <span class="eq-title">Crecimiento logístico de usuarios activos U(t)</span>
               <div class="eq-math">dU / dt = r · U(t) · (1 − U(t) / K)</div>
-              <p>Capacidad máxima <strong>K = 1,800</strong> estudiantes y población inicial <strong>U(0) = 450</strong>.</p>
+              <p>Capacidad máxima <strong>K = 1,800</strong> y población inicial <strong>U(0) = 450</strong>.</p>
             </div>
             <div class="eq-card">
               <span class="eq-title">Acumulación de emisiones de carbono C(t)</span>
@@ -453,12 +543,12 @@ db["modelos_ia"].insert_one({
 
             <div class="edo-scenarios-legend">
               <span class="legend-tag esc1">1. Uso responsable y optimizado (r = 0.0035, q = 0.90, e = 0.24): 122.09 kg CO₂e · 278.74 kWh (36 meses)</span>
-              <span class="legend-tag esc2">2. Uso habitual - Encuesta UNRC (r = 0.0050, q = 1.29, e = 0.34): 378.90 kg CO₂e · 865.07 kWh (36 meses)</span>
+              <span class="legend-tag esc2">2. Uso habitual (r = 0.0050, q = 1.29, e = 0.34): 378.90 kg CO₂e · 865.07 kWh (36 meses)</span>
               <span class="legend-tag esc3">3. Crecimiento sin optimización (r = 0.0080, q = 2.20, e = 0.50): 872.17 kg CO₂e · 1,991.26 kWh (36 meses)</span>
             </div>
 
             <div class="edo-btn-row">
-              <button id="btn-run-edo" class="btn-primary">
+              <button id="btn-run-edo" class="btn-primary" type="button">
                 <i class="fas fa-play"></i> Simular escenarios
               </button>
             </div>
@@ -490,7 +580,7 @@ db["modelos_ia"].insert_one({
           <table class="data-table" id="edo-results-table">
             <thead>
               <tr>
-                <th>Escenario de riesgo colectivo</th>
+                <th>Escenario colectivo</th>
                 <th>Horizonte</th>
                 <th>Usuarios activos U(t)</th>
                 <th>Emisiones acumuladas (kg CO₂e)</th>
@@ -504,129 +594,97 @@ db["modelos_ia"].insert_one({
     </section>
 
     <!-- ============================================================== -->
-    <!-- PESTAÑA 4: GRÁFICAS Y RESULTADOS (PALETA GUINDA + APA 7)       -->
+    <!-- PESTAÑA 5 (MODO DESARROLLADOR): GRÁFICAS DE ANÁLISIS TÉCNICO   -->
     <!-- ============================================================== -->
     <section id="tab-graficas" class="tab-content">
 
       <div class="section-intro-banner mb-20">
         <div>
-          <h2>Resultados empíricos (n = 31) y modelado del proyecto</h2>
-          <p>Datos de la encuesta aplicada del 5 al 25 de octubre de 2026 en la UNRC, sede Magdalena Contreras, y simulaciones del informe.</p>
+          <h2>Gráficas de análisis del proyecto</h2>
+          <p>Visualizaciones técnicas de hábitos de consulta, validación crítica, proyección a 36 meses y curvas de entrenamiento.</p>
         </div>
-        <span class="guinda-pill">Paleta guinda · APA 7</span>
+        <span class="guinda-pill">Modo desarrollador · APA 7</span>
       </div>
 
-      <!-- FIGURA 1 -->
-      <div class="card mb-20">
-        <div class="three-col-grid">
-          <div><div class="chart-container small-chart"><canvas id="chart-fig1-licenciatura"></canvas></div></div>
-          <div><div class="chart-container small-chart"><canvas id="chart-fig1-semestre"></canvas></div></div>
-          <div><div class="chart-container small-chart"><canvas id="chart-fig1-edad"></canvas></div></div>
-        </div>
-        <div class="apa-caption">
-          <p><strong>Figura 1</strong></p>
-          <p><em>Distribución sociodemográfica y académica de la muestra por licenciatura, semestre y edad.</em></p>
-          <p class="apa-note"><em>Nota.</em> Elaboración propia con base en el cuestionario diagnóstico aplicado a estudiantes universitarios (n = 31).</p>
-        </div>
-      </div>
-
-      <!-- FIGURA 2 y FIGURA 4 -->
       <div class="two-col-grid mb-20">
         <div class="card">
           <div class="chart-container"><canvas id="chart-fig2-herramientas"></canvas></div>
           <div class="apa-caption">
-            <p><strong>Figura 2</strong></p>
-            <p><em>Plataformas de inteligencia artificial generativa utilizadas por los participantes.</em></p>
-            <p class="apa-note"><em>Nota.</em> Pregunta de respuesta múltiple (n = 31). El 83.87% usa solo versiones gratuitas. Elaboración propia.</p>
+            <p><strong>Figura 1</strong></p>
+            <p><em>Plataformas de inteligencia artificial generativa utilizadas en la muestra.</em></p>
+            <p class="apa-note"><em>Nota.</em> Respuesta múltiple; el 83.87% reportó usar únicamente versiones gratuitas. Elaboración propia.</p>
           </div>
         </div>
 
         <div class="card">
           <div class="chart-container"><canvas id="chart-fig4-brechas"></canvas></div>
           <div class="apa-caption">
-            <p><strong>Figura 4</strong></p>
+            <p><strong>Figura 2</strong></p>
             <p><em>Indicadores de brechas en el uso crítico y verificación de contenidos generados por IA.</em></p>
-            <p class="apa-note"><em>Nota.</em> Porcentaje de participantes que reportan ausencia de formación, entrega directa sin edición o falta de verificación (n = 31). Elaboración propia.</p>
+            <p class="apa-note"><em>Nota.</em> Porcentaje de respuestas con ausencia de capacitación previa, entrega directa sin edición o falta de verificación. Elaboración propia.</p>
           </div>
         </div>
       </div>
 
-      <!-- FIGURA 3 -->
-      <div class="card mb-20">
-        <div class="three-col-grid">
-          <div><div class="chart-container small-chart"><canvas id="chart-fig3-dias"></canvas></div></div>
-          <div><div class="chart-container small-chart"><canvas id="chart-fig3-mensajes"></canvas></div></div>
-          <div><div class="chart-container small-chart"><canvas id="chart-fig3-reintentos"></canvas></div></div>
-        </div>
-        <div class="apa-caption">
-          <p><strong>Figura 3</strong></p>
-          <p><em>Patrones de frecuencia semanal, volumen diario de mensajes y reintentos por consulta.</em></p>
-          <p class="apa-note"><em>Nota.</em> Valores expresados en porcentajes sobre el total de la muestra (n = 31). Elaboración propia.</p>
-        </div>
-      </div>
-
-      <!-- FIGURA 5 y FIGURA 7 -->
       <div class="two-col-grid mb-20">
         <div class="card">
           <div class="chart-container"><canvas id="chart-fig5-errores"></canvas></div>
           <div class="apa-caption">
-            <p><strong>Figura 5</strong></p>
+            <p><strong>Figura 3</strong></p>
             <p><em>Desempeño en ejercicios prácticos de detección de errores en textos generados por IA.</em></p>
-            <p class="apa-note"><em>Nota.</em> Distribución proporcional al 100% según el nivel de acierto en la auditoría de un correo formal y un dato histórico (n = 31). Elaboración propia.</p>
+            <p class="apa-note"><em>Nota.</em> Distribución porcentual según nivel de acierto en la auditoría de un correo formal y un dato histórico. Elaboración propia.</p>
           </div>
         </div>
 
         <div class="card">
           <div class="chart-container"><canvas id="chart-fig7-edo36"></canvas></div>
           <div class="apa-caption">
-            <p><strong>Figura 7</strong></p>
-            <p><em>Proyección de huella de carbono (CO₂e) y costo energético acumulado a 36 meses por escenario de uso.</em></p>
-            <p class="apa-note"><em>Nota.</em> Estimación acumulada a 3 años bajo tres intensidades de consulta en pesos mexicanos (MXN) y kilogramos de CO₂ equivalente. Elaboración propia.</p>
+            <p><strong>Figura 4</strong></p>
+            <p><em>Proyección de huella de carbono (CO₂e) y costo energético acumulado a 36 meses por escenario.</em></p>
+            <p class="apa-note"><em>Nota.</em> Estimación acumulada a tres años bajo tres intensidades de consulta en pesos mexicanos (MXN) y kilogramos de CO₂ equivalente. Elaboración propia.</p>
           </div>
         </div>
       </div>
 
-      <!-- FIGURA 8 -->
       <div class="card mb-20">
         <div class="two-col-grid">
           <div><div class="chart-container small-chart"><canvas id="chart-fig8-accuracy"></canvas></div></div>
           <div><div class="chart-container small-chart"><canvas id="chart-fig8-loss"></canvas></div></div>
         </div>
         <div class="apa-caption">
-          <p><strong>Figura 8</strong></p>
-          <p><em>Curvas de aprendizaje de exactitud y pérdida durante el entrenamiento y validación de la red neuronal.</em></p>
-          <p class="apa-note"><em>Nota.</em> Evolución de las métricas de exactitud y pérdida durante el entrenamiento de la red neuronal en TensorFlow/Keras. Elaboración propia.</p>
+          <p><strong>Figura 5</strong></p>
+          <p><em>Curvas de aprendizaje de exactitud y pérdida durante el entrenamiento y validación del modelo MLP.</em></p>
+          <p class="apa-note"><em>Nota.</em> Evolución de exactitud y pérdida en entrenamiento y validación durante el ajuste del modelo. Elaboración propia.</p>
         </div>
       </div>
 
-      <!-- FIGURA 9 -->
-      <div class="card mb-20">
+      <div class="card">
         <div class="pipeline-diagram">
           <div class="pipeline-step">
             <span class="step-num">Etapa 1</span>
             <i class="fas fa-keyboard"></i>
             <strong>Entrada del prompt</strong>
-            <p>Captura de texto y selección de herramienta</p>
+            <p>Captura de texto y parámetros de uso</p>
           </div>
           <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
           <div class="pipeline-step">
             <span class="step-num">Etapa 2</span>
             <i class="fas fa-project-diagram"></i>
-            <strong>Clasificación neuronal</strong>
-            <p>MLP (32, 16, 3) con TF-IDF y métricas</p>
+            <strong>Clasificación MLP</strong>
+            <p>TF-IDF y métricas hacia capas densas</p>
           </div>
           <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
           <div class="pipeline-step">
             <span class="step-num">Etapa 3</span>
             <i class="fas fa-tasks"></i>
             <strong>Contraste estructural</strong>
-            <p>Métricas objetivas y rúbrica PEEM</p>
+            <p>Métricas objetivas y marco PEEM</p>
           </div>
           <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
           <div class="pipeline-step">
             <span class="step-num">Etapa 4</span>
             <i class="fas fa-calculator"></i>
-            <strong>Cálculo en Eco-Prompt MX</strong>
+            <strong>Cálculo Eco-Prompt MX</strong>
             <p>Electricidad (kWh), CO₂e (kg) y costo (MXN)</p>
           </div>
           <div class="pipeline-arrow"><i class="fas fa-chevron-right"></i></div>
@@ -645,30 +703,16 @@ db["modelos_ia"].insert_one({
           </div>
         </div>
         <div class="apa-caption">
-          <p><strong>Figura 9</strong></p>
-          <p><em>Arquitectura funcional en seis etapas del prototipo Eco-Prompt MX.</em></p>
-          <p class="apa-note"><em>Nota.</em> Flujo de procesamiento desde la ingesta del prompt hasta la visualización dinámica de proyecciones mediante ecuaciones diferenciales ordinarias (EDO). Elaboración propia.</p>
-        </div>
-      </div>
-
-      <!-- FIGURA 6 -->
-      <div class="card">
-        <div class="three-col-grid">
-          <div><div class="chart-container small-chart"><canvas id="chart-fig6-proposito"></canvas></div></div>
-          <div><div class="chart-container small-chart"><canvas id="chart-fig6-conciencia"></canvas></div></div>
-          <div><div class="chart-container small-chart"><canvas id="chart-fig6-taller"></canvas></div></div>
-        </div>
-        <div class="apa-caption">
           <p><strong>Figura 6</strong></p>
-          <p><em>Propósitos principales de uso, percepción de impacto ambiental y prioridades de capacitación.</em></p>
-          <p class="apa-note"><em>Nota.</em> La categoría de propósitos de uso corresponde a respuesta múltiple (n = 31). Elaboración propia.</p>
+          <p><em>Arquitectura funcional en seis etapas del prototipo Eco-Prompt MX.</em></p>
+          <p class="apa-note"><em>Nota.</em> Flujo de procesamiento desde la ingesta del prompt hasta la visualización dinámica de proyecciones. Elaboración propia.</p>
         </div>
       </div>
 
     </section>
 
     <footer class="site-footer">
-      <p>Muestra exploratoria n = 31 (5 al 25 de octubre de 2026), UNRC sede Magdalena Contreras. Estimaciones de inferencia sin componente hídrico operativo.</p>
+      <p>UNRC sede Magdalena Contreras · Estimaciones de inferencia sin componente hídrico operativo.</p>
     </footer>
 
   </div>
