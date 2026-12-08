@@ -18,11 +18,12 @@ const ESCENARIOS_WH = {
 const FE_MX = 0.438;
 const TARIFA_MXN = 3.80;
 
+// Prompt eficiente con la estructura PEEM y los rasgos aprendidos por el MLP original
 const PROMPT_PEEM_EFICIENTE =
-  'Actúa como analista de datos. Analiza el consumo eléctrico de inferencia y cómo reducir reintentos. Preséntalo en una tabla de máximo 180 palabras en contexto universitario y citando fuentes verificables.';
+  'Actua como analista de datos. Analiza el consumo energetico de centros de datos en el contexto de estudiantes universitarios con el objetivo de reducir emisiones. Presenta los resultados en una tabla comparativa de maximo 180 palabras (kWh, kg CO2e, MXN) y cita fuentes verificables.';
 
 const PROMPT_DEFICIENTE =
-  'ayúdame con lo de la ia y dime todo sobre eso rápido';
+  'ayudame con mi tarea de ia';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -31,8 +32,6 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;');
 }
 
-// Subraya segmentos según las 4 categorías de estructura PEEM:
-// rol (azul), propósito (verde), estructura/límite (ámbar), contexto (morado)
 function highlightPromptByStructure(rawText) {
   const clean = String(rawText || '').trim();
   if (!clean) {
@@ -44,16 +43,16 @@ function highlightPromptByStructure(rawText) {
     const low = seg.toLowerCase();
     const safe = escapeHtml(seg);
 
-    if (/(actúa como|eres un|como analista|como experto|en el rol de)/.test(low)) {
+    if (/(act[uú]a como|eres un|como analista|como experto|en el rol de)/.test(low)) {
       return `<mark class="mark-rol">${safe}</mark>`;
     }
-    if (/(máximo|mínimo|palabras|tabla|lista|pasos|viñetas|esquema|formato|\b\d+\b)/.test(low)) {
+    if (/(m[aá]ximo|m[ií]nimo|palabras|tabla|lista|pasos|vi[ñn]etas|esquema|formato|\b\d+\b)/.test(low)) {
       return `<mark class="mark-estructura">${safe}</mark>`;
     }
-    if (/(contexto|universitari|fuentes|verificables|en méxico|ciudad de méxico|en clase)/.test(low)) {
+    if (/(contexto|universitari|fuentes|verificables|en m[eé]xico|ciudad de m[eé]xico|en clase)/.test(low)) {
       return `<mark class="mark-contexto">${safe}</mark>`;
     }
-    if (/(analiza|explica|compara|resume|calcula|diseña|evalúa|identifica)/.test(low)) {
+    if (/(analiza|explica|compara|resume|calcula|dise[ñn]a|eval[uú]a|identifica)/.test(low)) {
       return `<mark class="mark-proposito">${safe}</mark>`;
     }
     return `<span>${safe}</span>`;
@@ -61,7 +60,7 @@ function highlightPromptByStructure(rawText) {
 }
 
 // =========================================================================
-// 2. EXTRACCIÓN DE MÉTRICAS Y MODELO MLP
+// 2. RED NEURONAL ORIGINAL (SIN MODIFICAR SU ARQUITECTURA NI FUNCIONAMIENTO)
 // =========================================================================
 function extraer_metricas_texto(textos) {
   const arr = Array.isArray(textos) ? textos : [textos];
@@ -507,13 +506,10 @@ function hexToHsl(hex) {
   return { h: Math.round(h), s: Math.round(s * 100), l: Math.round(l * 100) };
 }
 
-// Adapta el color RGB elegido para que tenga buen contraste en tema oscuro o claro
 function applyAdaptiveAccentColor(rawHex, theme) {
   const { h, s } = hexToHsl(rawHex);
   const sat = Math.max(45, Math.min(82, s || 65));
 
-  // En tema oscuro usamos luminosidad más alta para contraste sobre fondo oscuro;
-  // en tema claro usamos luminosidad más baja para contraste sobre fondo claro.
   const mainLightness = theme === 'light' ? 38 : 66;
   const hoverLightness = theme === 'light' ? 30 : 58;
   const contrastText = theme === 'light' ? '#ffffff' : '#110a0e';
@@ -546,6 +542,7 @@ btnTheme.addEventListener('click', () => {
   updateThemeIcon(next);
   applyAdaptiveAccentColor(rgbColorPicker.value, next);
 
+  renderIaConsumptionChart();
   if (document.body.classList.contains('dev-mode')) {
     runEdoSimulation();
     renderAllEmpiricalCharts();
@@ -558,6 +555,7 @@ rgbColorPicker.addEventListener('input', (e) => {
   const currentTheme = document.body.getAttribute('data-theme');
   applyAdaptiveAccentColor(hex, currentTheme);
 
+  renderIaConsumptionChart();
   if (document.body.classList.contains('dev-mode')) {
     runEdoSimulation();
     renderAllEmpiricalCharts();
@@ -580,7 +578,6 @@ function applyDevMode(isDev, notify = true) {
     devModeIcon.className = 'fas fa-user-check';
     devModeLabel.textContent = 'Modo usuario';
 
-    // Si el usuario estaba en una pestaña exclusiva de desarrollador, regresa a la calculadora
     const activeTabBtn = document.querySelector('.tab-btn.active');
     if (activeTabBtn && activeTabBtn.classList.contains('dev-only-tab')) {
       activateTab('tab-evaluador');
@@ -618,6 +615,8 @@ function activateTab(targetId) {
     runEdoSimulation();
   } else if (targetId === 'tab-graficas') {
     renderAllEmpiricalCharts();
+  } else if (targetId === 'tab-evaluador') {
+    renderIaConsumptionChart();
   }
 }
 
@@ -651,7 +650,78 @@ function showToast(msg) {
 }
 
 // =========================================================================
-// 5. CALCULADORA, BOTONES PEEM / DEFICIENTE Y SUBRAYADO EN VIVO
+// 5. GRÁFICA DE BARRAS DE CONSUMO POR IA (BAJO / MEDIO / ALTO)
+// =========================================================================
+let iaConsumptionChart = null;
+
+function renderIaConsumptionChart() {
+  const canvas = document.getElementById('chart-ia-consumo-barras');
+  if (!canvas || !window.Chart) return;
+
+  const isDark = document.body.getAttribute('data-theme') === 'dark';
+  const textColor = isDark ? '#f8f4f6' : '#1b1318';
+  const subTextColor = isDark ? '#cbb8c2' : '#4e3b46';
+  const gridColor = isDark ? 'rgba(203, 184, 194, 0.14)' : 'rgba(89, 62, 74, 0.14)';
+
+  if (iaConsumptionChart) iaConsumptionChart.destroy();
+
+  iaConsumptionChart = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: [
+        'Gemini (Consumo Bajo)',
+        'ChatGPT (Consumo Medio)',
+        'Otros (Consumo Variable)',
+        'Claude (Consumo Alto)'
+      ],
+      datasets: [
+        {
+          label: 'Electricidad por consulta de texto (Wh)',
+          data: [0.24, 0.38, 0.38, 0.95],
+          backgroundColor: ['#34d399', '#fbbf24', '#38bdf8', '#f87171'],
+          borderRadius: 7,
+          barPercentage: 0.55
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      layout: { padding: { top: 26, right: 20 } },
+      plugins: {
+        legend: { display: false },
+        datalabels: {
+          display: HAS_DATALABELS,
+          color: textColor,
+          anchor: 'end',
+          align: 'end',
+          font: { weight: 'bold', size: 12 },
+          formatter: (val, ctx) => {
+            const niveles = ['Bajo · 0.24 Wh', 'Medio · ~0.38 Wh', 'Variable · ~0.38 Wh', 'Alto · ~0.95 Wh'];
+            return niveles[ctx.dataIndex] || `${val} Wh`;
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: subTextColor, font: { weight: '600', size: 11 } },
+          grid: { display: false },
+          title: { display: true, text: 'Herramientas de IA en la encuesta y nivel de consumo', color: subTextColor, font: { weight: '600', size: 11 } }
+        },
+        y: {
+          beginAtZero: true,
+          max: 1.15,
+          ticks: { color: subTextColor, font: { size: 11 } },
+          grid: { color: gridColor },
+          title: { display: true, text: 'Electricidad por consulta (Wh)', color: subTextColor, font: { weight: '600', size: 11 } }
+        }
+      }
+    }
+  });
+}
+
+// =========================================================================
+// 6. CALCULADORA, BOTONES PEEM / DEFICIENTE Y SUBRAYADO EN VIVO
 // =========================================================================
 const promptInput = document.getElementById('prompt-input');
 const nnReaderInput = document.getElementById('nn-reader-input');
@@ -782,7 +852,7 @@ function runNeuralEvaluation() {
   document.getElementById('kpi-cost-year').textContent = `Anual (×52): $${costoAnualMxn.toFixed(2)} MXN`;
 
   document.getElementById('nn-direct-reading').textContent =
-    `Evaluación: "${etiqueta}" (${conf}%), con ${reintentos.toFixed(2)} reintentos esperados y ${consultasTotalesSem.toFixed(1)} consultas totales semanales a ${whPorConsulta.toFixed(2)} Wh/consulta (${elecAnualKwh.toFixed(4)} kWh/año, ${emiAnualKg.toFixed(4)} kg CO₂e/año y $${costoAnualMxn.toFixed(2)} MXN/año).`;
+    `Evaluación MLP: "${etiqueta}" (${conf}%), con ${reintentos.toFixed(2)} reintentos esperados y ${consultasTotalesSem.toFixed(1)} consultas totales semanales a ${whPorConsulta.toFixed(2)} Wh/consulta (${elecAnualKwh.toFixed(4)} kWh/año, ${emiAnualKg.toFixed(4)} kg CO₂e/año y $${costoAnualMxn.toFixed(2)} MXN/año).`;
 }
 
 document.getElementById('btn-evaluate').addEventListener('click', runNeuralEvaluation);
@@ -812,7 +882,7 @@ function readPromptWithNeuralNetwork() {
 document.getElementById('btn-read-nn').addEventListener('click', readPromptWithNeuralNetwork);
 
 // =========================================================================
-// 6. SIMULACIÓN EDO (MODO DESARROLLADOR)
+// 7. SIMULACIÓN EDO (MODO DESARROLLADOR)
 // =========================================================================
 let usersChart = null;
 let emissionsChart = null;
@@ -990,7 +1060,7 @@ document.getElementById('btn-run-edo').addEventListener('click', () => {
 });
 
 // =========================================================================
-// 7. GRÁFICAS DE ANÁLISIS (MODO DESARROLLADOR)
+// 8. GRÁFICAS DE ANÁLISIS (MODO DESARROLLADOR)
 // =========================================================================
 const empiricalCharts = {};
 
@@ -1015,37 +1085,6 @@ function renderAllEmpiricalCharts() {
   const C_MEDIO = '#8c2344';
   const C_OSCURO = '#541026';
   const C_EXTRA = '#a63a5a';
-
-  const baseBarOptions = (xTitle, yTitle, suffix = '', maxVal = undefined) => ({
-    responsive: true,
-    maintainAspectRatio: false,
-    layout: { padding: { top: 24, right: 24 } },
-    plugins: {
-      legend: { display: false },
-      datalabels: {
-        display: HAS_DATALABELS,
-        color: textColor,
-        anchor: 'end',
-        align: 'end',
-        font: { weight: 'bold', size: 11 },
-        formatter: val => `${val}${suffix}`
-      }
-    },
-    scales: {
-      x: {
-        ticks: { color: subTextColor, font: { size: 10.5 } },
-        grid: { display: false },
-        title: { display: true, text: xTitle, color: subTextColor, font: { weight: '600', size: 11 } }
-      },
-      y: {
-        max: maxVal,
-        beginAtZero: true,
-        ticks: { color: subTextColor, font: { size: 10.5 } },
-        grid: { color: gridColor },
-        title: { display: true, text: yTitle, color: subTextColor, font: { weight: '600', size: 11 } }
-      }
-    }
-  });
 
   destroyChart('fig2');
   empiricalCharts.fig2 = new Chart(document.getElementById('chart-fig2-herramientas'), {
@@ -1208,7 +1247,7 @@ function renderAllEmpiricalCharts() {
 }
 
 // =========================================================================
-// 8. INICIALIZACIÓN
+// 9. INICIALIZACIÓN
 // =========================================================================
 window.addEventListener('DOMContentLoaded', () => {
   try {
@@ -1219,6 +1258,7 @@ window.addEventListener('DOMContentLoaded', () => {
     updateScenarioLabel();
     runNeuralEvaluation();
     readPromptWithNeuralNetwork();
+    renderIaConsumptionChart();
     runEdoSimulation();
   } catch (err) {
     console.error('Error al inicializar:', err);
