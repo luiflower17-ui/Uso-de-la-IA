@@ -57,12 +57,12 @@
         <i class="fas fa-layer-group"></i> 2. Estructura de un prompt
       </button>
 
-      <button class="tab-btn dev-only-tab" data-tab="tab-red-neuronal" role="tab" aria-selected="false">
-        <i class="fas fa-code"></i> 3. Código y lectura MLP
+      <button class="tab-btn" data-tab="tab-edo" role="tab" aria-selected="false">
+        <i class="fas fa-chart-line"></i> 3. Proyección EDO
       </button>
 
-      <button class="tab-btn dev-only-tab" data-tab="tab-edo" role="tab" aria-selected="false">
-        <i class="fas fa-chart-line"></i> 4. Proyección EDO
+      <button class="tab-btn dev-only-tab" data-tab="tab-red-neuronal" role="tab" aria-selected="false">
+        <i class="fas fa-code"></i> 4. Código y lectura MLP
       </button>
 
       <button class="tab-btn dev-only-tab" data-tab="tab-graficas" role="tab" aria-selected="false">
@@ -96,7 +96,6 @@
     <!-- ============================================================== -->
     <section id="tab-evaluador" class="tab-content active">
 
-      <!-- 1. Gráfica de barras comparativa de consumo por IA (arriba) -->
       <div class="card mb-20">
         <div class="card-header">
           <h3><i class="fas fa-chart-bar"></i> Consumo energético por consulta según herramienta de IA (Bajo, Medio y Alto)</h3>
@@ -119,10 +118,8 @@
         </p>
       </div>
 
-      <!-- 2. Calculadora de prompts (abajo) -->
       <div class="two-col-grid">
 
-        <!-- Columna izquierda: Entradas y botones rápidos PEEM / Deficiente -->
         <div class="card">
           <div class="card-header">
             <h2><i class="fas fa-sliders-h"></i> Parámetros y redacción del prompt</h2>
@@ -209,7 +206,6 @@
           </div>
         </div>
 
-        <!-- Columna derecha: Solo Eficiente o Deficiente (sin porcentajes) y huella -->
         <div class="card">
           <div class="card-header">
             <h2><i class="fas fa-bolt"></i> Resultado y estimación de huella</h2>
@@ -259,7 +255,6 @@
 
       </div>
 
-      <!-- Recomendación dinámica debajo de la calculadora -->
       <div class="card mt-20 recommendation-card" id="prompt-recommendation-card">
         <div class="recommendation-content">
           <div class="recommendation-icon-wrap" id="recommendation-icon-wrap">
@@ -348,7 +343,155 @@
     </section>
 
     <!-- ============================================================== -->
-    <!-- PESTAÑA 3 (MODO DESARROLLADOR): CÓDIGO MLP Y LECTURA EN VIVO   -->
+    <!-- PESTAÑA 3 (MODO USUARIO): PROYECCIÓN COLECTIVA EDO            -->
+    <!-- ============================================================== -->
+    <section id="tab-edo" class="tab-content">
+      <div class="card mb-20">
+        <div class="card-header">
+          <h2><i class="fas fa-square-root-alt"></i> Sistema acoplado de ecuaciones diferenciales ordinarias (EDO)</h2>
+          <span class="badge">Runge-Kutta 4 · 12, 24 y 36 meses</span>
+        </div>
+
+        <div class="edo-top-grid">
+          <div class="equations-panel">
+            <div class="eq-card">
+              <span class="eq-title">Crecimiento logístico de usuarios activos U(t)</span>
+              <div class="eq-math">dU / dt = r · U(t) · (1 − U(t) / K)</div>
+              <p>Capacidad máxima <strong>K = 1,800</strong> y población inicial <strong>U(0) = 450</strong>.</p>
+            </div>
+            <div class="eq-card">
+              <span class="eq-title">Acumulación de emisiones de carbono C(t)</span>
+              <div class="eq-math">dC / dt = [ U(t) · q · e · FE ] / 1000</div>
+              <p>Tasa calibrada <strong>q = 1.29</strong> consultas/día, <strong>e = 0.34 Wh/consulta</strong> y <strong>FE = 0.438 kg CO₂e/kWh</strong>.</p>
+            </div>
+          </div>
+
+          <div class="edo-controls-panel">
+            <div class="edo-inputs-grid">
+              <div class="form-group">
+                <label for="edo-k">Capacidad máxima K</label>
+                <input type="number" id="edo-k" value="1800" min="100" max="50000" step="50" />
+              </div>
+              <div class="form-group">
+                <label for="edo-u0">Usuarios iniciales U(0)</label>
+                <input type="number" id="edo-u0" value="450" min="10" max="10000" step="10" />
+              </div>
+              <div class="form-group">
+                <label for="edo-months">Horizonte (meses)</label>
+                <select id="edo-months">
+                  <option value="12">12 meses</option>
+                  <option value="24">24 meses</option>
+                  <option value="36" selected>36 meses</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="edo-scenarios-legend">
+              <span class="legend-tag esc1">1. Uso responsable y optimizado (r = 0.0035, q = 0.90, e = 0.24): 122.09 kg CO₂e · 278.74 kWh · $1,059.21 MXN (36 meses)</span>
+              <span class="legend-tag esc2">2. Uso habitual (r = 0.0050, q = 1.29, e = 0.34): 378.90 kg CO₂e · 865.07 kWh · $3,287.27 MXN (36 meses)</span>
+              <span class="legend-tag esc3">3. Crecimiento sin optimización (r = 0.0080, q = 2.20, e = 0.50): 872.17 kg CO₂e · 1,991.26 kWh · $7,566.79 MXN (36 meses)</span>
+            </div>
+
+            <div class="edo-btn-row">
+              <button id="btn-run-edo" class="btn-primary" type="button">
+                <i class="fas fa-play"></i> Simular escenarios
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col-grid mb-20">
+        <div class="card">
+          <h3>Crecimiento logístico de usuarios activos U(t)</h3>
+          <div class="chart-container">
+            <canvas id="chart-users"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Acumulación de emisiones de carbono C(t) [kg CO₂e]</h3>
+          <div class="chart-container">
+            <canvas id="chart-emissions"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mb-20">
+        <div class="card-header">
+          <h3>Proyección numérica del sistema EDO (12, 24 y 36 meses)</h3>
+          <span class="saving-badge" id="edo-reduction-badge">Reducción esc. 1 vs. esc. 3: -86.0%</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table" id="edo-results-table">
+            <thead>
+              <tr>
+                <th>Escenario colectivo</th>
+                <th>Horizonte</th>
+                <th>Usuarios activos U(t)</th>
+                <th>Emisiones acumuladas (kg CO₂e)</th>
+                <th>Energía acumulada (kWh)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card mb-20">
+        <div class="card-header">
+          <h3><i class="fas fa-coins"></i> Gráfica de costo eléctrico acumulado (MXN) por escenario</h3>
+          <span class="badge">Tarifa de referencia: $3.80 MXN / kWh</span>
+        </div>
+        <div class="chart-container small-chart">
+          <canvas id="chart-edo-money"></canvas>
+        </div>
+        <p class="chart-footnote">
+          Costo eléctrico calculado como Electricidad (kWh) × $3.80 MXN/kWh según la proyección de energía acumulada de cada escenario.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3><i class="fas fa-file-invoice-dollar"></i> Tabla financiera del documento (costos en MXN)</h3>
+          <span class="badge">Proyección a 36 meses</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table" id="edo-money-table">
+            <thead>
+              <tr>
+                <th>Rubro / Escenario del documento</th>
+                <th>Periodo / Horizonte</th>
+                <th>Energía / Referencia</th>
+                <th>Costo estimado (MXN)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Escenario 1: Uso responsable y optimizado</strong></td>
+                <td>36 meses (proyección EDO)</td>
+                <td>278.74 kWh · 122.09 kg CO₂e</td>
+                <td><strong>$1,059.21 MXN</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Escenario 2: Uso habitual</strong></td>
+                <td>36 meses (proyección EDO)</td>
+                <td>865.07 kWh · 378.90 kg CO₂e</td>
+                <td><strong>$3,287.27 MXN</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Escenario 3: Crecimiento sin optimización</strong></td>
+                <td>36 meses (proyección EDO)</td>
+                <td>1,991.26 kWh · 872.17 kg CO₂e</td>
+                <td><strong>$7,566.79 MXN</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- PESTAÑA 4 (MODO DESARROLLADOR): CÓDIGO MLP Y LECTURA EN VIVO   -->
     <!-- ============================================================== -->
     <section id="tab-red-neuronal" class="tab-content">
       <div class="card mb-20">
@@ -459,173 +602,6 @@ y_pred = np.argmax(model.predict(X_test_final, verbose=0), axis=1)</pre>
           <i class="fas fa-play"></i> Inspeccionar prompt
         </button>
         <pre class="nn-reader-output" id="nn-reader-output"></pre>
-      </div>
-    </section>
-
-    <!-- ============================================================== -->
-    <!-- PESTAÑA 4 (MODO DESARROLLADOR): PROYECCIÓN COLECTIVA EDO       -->
-    <!-- ============================================================== -->
-    <section id="tab-edo" class="tab-content dev-only-tab">
-      <div class="card mb-20">
-        <div class="card-header">
-          <h2><i class="fas fa-square-root-alt"></i> Sistema acoplado de ecuaciones diferenciales ordinarias (EDO)</h2>
-          <span class="badge">Runge-Kutta 4 · 12, 24 y 36 meses</span>
-        </div>
-
-        <div class="edo-top-grid">
-          <div class="equations-panel">
-            <div class="eq-card">
-              <span class="eq-title">Crecimiento logístico de usuarios activos U(t)</span>
-              <div class="eq-math">dU / dt = r · U(t) · (1 − U(t) / K)</div>
-              <p>Capacidad máxima <strong>K = 1,800</strong> y población inicial <strong>U(0) = 450</strong>.</p>
-            </div>
-            <div class="eq-card">
-              <span class="eq-title">Acumulación de emisiones de carbono C(t)</span>
-              <div class="eq-math">dC / dt = [ U(t) · q · e · FE ] / 1000</div>
-              <p>Tasa calibrada <strong>q = 1.29</strong> consultas/día, <strong>e = 0.34 Wh/consulta</strong> y <strong>FE = 0.438 kg CO₂e/kWh</strong>.</p>
-            </div>
-          </div>
-
-          <div class="edo-controls-panel">
-            <div class="edo-inputs-grid">
-              <div class="form-group">
-                <label for="edo-k">Capacidad máxima K</label>
-                <input type="number" id="edo-k" value="1800" min="100" max="50000" step="50" />
-              </div>
-              <div class="form-group">
-                <label for="edo-u0">Usuarios iniciales U(0)</label>
-                <input type="number" id="edo-u0" value="450" min="10" max="10000" step="10" />
-              </div>
-              <div class="form-group">
-                <label for="edo-months">Horizonte (meses)</label>
-                <select id="edo-months">
-                  <option value="12">12 meses</option>
-                  <option value="24">24 meses</option>
-                  <option value="36" selected>36 meses</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="edo-scenarios-legend">
-              <span class="legend-tag esc1">1. Uso responsable y optimizado (r = 0.0035, q = 0.90, e = 0.24): 122.09 kg CO₂e · 278.74 kWh · $1,059.21 MXN (36 meses)</span>
-              <span class="legend-tag esc2">2. Uso habitual (r = 0.0050, q = 1.29, e = 0.34): 378.90 kg CO₂e · 865.07 kWh · $3,287.27 MXN (36 meses)</span>
-              <span class="legend-tag esc3">3. Crecimiento sin optimización (r = 0.0080, q = 2.20, e = 0.50): 872.17 kg CO₂e · 1,991.26 kWh · $7,566.79 MXN (36 meses)</span>
-            </div>
-
-            <div class="edo-btn-row">
-              <button id="btn-run-edo" class="btn-primary" type="button">
-                <i class="fas fa-play"></i> Simular escenarios
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="two-col-grid mb-20">
-        <div class="card">
-          <h3>Crecimiento logístico de usuarios activos U(t)</h3>
-          <div class="chart-container">
-            <canvas id="chart-users"></canvas>
-          </div>
-        </div>
-        <div class="card">
-          <h3>Acumulación de emisiones de carbono C(t) [kg CO₂e]</h3>
-          <div class="chart-container">
-            <canvas id="chart-emissions"></canvas>
-          </div>
-        </div>
-      </div>
-
-      <div class="card mb-20">
-        <div class="card-header">
-          <h3>Proyección numérica del sistema EDO (12, 24 y 36 meses)</h3>
-          <span class="saving-badge" id="edo-reduction-badge">Reducción esc. 1 vs. esc. 3: -86.0%</span>
-        </div>
-        <div class="table-responsive">
-          <table class="data-table" id="edo-results-table">
-            <thead>
-              <tr>
-                <th>Escenario colectivo</th>
-                <th>Horizonte</th>
-                <th>Usuarios activos U(t)</th>
-                <th>Emisiones acumuladas (kg CO₂e)</th>
-                <th>Energía acumulada (kWh)</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Gráfica financiera (MXN) y tabla aparte del dinero reportado en el documento -->
-      <div class="card mb-20">
-        <div class="card-header">
-          <h3><i class="fas fa-coins"></i> Gráfica de costo eléctrico acumulado (MXN) por escenario</h3>
-          <span class="badge">Tarifa de referencia: $3.80 MXN / kWh</span>
-        </div>
-        <div class="chart-container small-chart">
-          <canvas id="chart-edo-money"></canvas>
-        </div>
-        <p class="chart-footnote">
-          Costo eléctrico calculado como Electricidad (kWh) × $3.80 MXN/kWh según la proyección de energía acumulada de cada escenario.
-        </p>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <h3><i class="fas fa-file-invoice-dollar"></i> Tabla financiera del documento (costos en MXN)</h3>
-          <span class="badge">Sección VII.I.C, VII.I.F y Tablas 3–4</span>
-        </div>
-        <div class="table-responsive">
-          <table class="data-table" id="edo-money-table">
-            <thead>
-              <tr>
-                <th>Rubro / Escenario del documento</th>
-                <th>Periodo / Horizonte</th>
-                <th>Energía / Referencia</th>
-                <th>Costo estimado (MXN)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Escenario 1: Uso responsable y optimizado</strong></td>
-                <td>36 meses (proyección EDO)</td>
-                <td>278.74 kWh · 122.09 kg CO₂e</td>
-                <td><strong>$1,059.21 MXN</strong></td>
-              </tr>
-              <tr>
-                <td><strong>Escenario 2: Uso habitual</strong></td>
-                <td>36 meses (proyección EDO)</td>
-                <td>865.07 kWh · 378.90 kg CO₂e</td>
-                <td><strong>$3,287.27 MXN</strong></td>
-              </tr>
-              <tr>
-                <td><strong>Escenario 3: Crecimiento sin optimización</strong></td>
-                <td>36 meses (proyección EDO)</td>
-                <td>1,991.26 kWh · 872.17 kg CO₂e</td>
-                <td><strong>$7,566.79 MXN</strong></td>
-              </tr>
-              <tr>
-                <td><strong>Muestra total (31 estudiantes) — Bajo / Promedio / Alto</strong></td>
-                <td>Anual (Tabla 3)</td>
-                <td>3.56 / 5.04 / 7.41 kWh</td>
-                <td><strong>$13.52 / $19.15 / $28.16 MXN</strong></td>
-              </tr>
-              <tr>
-                <td><strong>Promedio individual por estudiante — Bajo / Promedio / Alto</strong></td>
-                <td>Anual (Tabla 4 y Tabla 8)</td>
-                <td>0.11 / 0.16 / 0.24 kWh</td>
-                <td><strong>$0.44 / $0.62 / $0.91 MXN</strong></td>
-              </tr>
-              <tr>
-                <td><strong>Ejemplo simulación continua individual (3.5 días, 10 prompts, 2.5 reintentos)</strong></td>
-                <td>Anual (Sección VII.I.C.5)</td>
-                <td>2.1658 kWh · 0.9486 kg CO₂e</td>
-                <td><strong>$8.23 MXN</strong></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
       </div>
     </section>
 
