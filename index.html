@@ -92,9 +92,34 @@
     </nav>
 
     <!-- ============================================================== -->
-    <!-- PESTAÑA 1: CALCULADORA ECO-PROMPT MX + GRÁFICA DE CONSUMO POR IA -->
+    <!-- PESTAÑA 1: PRIMERO GRÁFICA DE CONSUMO POR IA, LUEGO CALCULADORA -->
     <!-- ============================================================== -->
     <section id="tab-evaluador" class="tab-content active">
+
+      <!-- 1. Gráfica de barras comparativa de consumo por IA (arriba) -->
+      <div class="card mb-20">
+        <div class="card-header">
+          <h3><i class="fas fa-chart-bar"></i> Consumo energético por consulta según herramienta de IA (Bajo, Medio y Alto)</h3>
+          <span class="badge">Wh por consulta de texto</span>
+        </div>
+
+        <div class="ia-tier-pills">
+          <span class="tier-pill tier-bajo"><strong>Consumo Bajo:</strong> Gemini (~0.24 Wh)</span>
+          <span class="tier-pill tier-medio"><strong>Consumo Medio:</strong> ChatGPT (~0.34 – 0.43 Wh)</span>
+          <span class="tier-pill tier-variable"><strong>Consumo Variable:</strong> Otros (~0.38 Wh)</span>
+          <span class="tier-pill tier-alto"><strong>Consumo Alto:</strong> Claude (~0.95 Wh)</span>
+        </div>
+
+        <div class="chart-container small-chart">
+          <canvas id="chart-ia-consumo-barras"></canvas>
+        </div>
+
+        <p class="chart-footnote">
+          Clasificación referencial por consulta de texto: Gemini (0.24 Wh, medición oficial Google), ChatGPT (0.34 Wh reportado por OpenAI / ~0.43 Wh en benchmark GPT-4o), Otros (0.38 Wh promedio de modelos alternativos) y Claude (0.95 Wh estimado en benchmark independiente para Claude 3.7 Sonnet).
+        </p>
+      </div>
+
+      <!-- 2. Calculadora de prompts (abajo) -->
       <div class="two-col-grid">
 
         <!-- Columna izquierda: Entradas y botones rápidos PEEM / Deficiente -->
@@ -162,12 +187,12 @@
             <textarea id="prompt-input" rows="5" placeholder="Escribe tu prompt aquí o usa uno de los botones superiores..."></textarea>
             <div class="textarea-meta">
               <span id="word-count">0 palabras · ~0 tokens</span>
-              <span id="nn-confidence-text">Confianza del modelo: —</span>
+              <span id="nn-status-label">Evaluación: Eficiente / Deficiente</span>
             </div>
           </div>
 
           <button id="btn-evaluate" class="btn-primary full-width" type="button">
-            <i class="fas fa-bolt"></i> Calcular impacto y calidad del prompt
+            <i class="fas fa-bolt"></i> Calcular impacto y evaluar prompt
           </button>
 
           <div class="highlighted-prompt-box mt-16">
@@ -184,29 +209,16 @@
           </div>
         </div>
 
-        <!-- Columna derecha: Estimación de huella y salida directa del MLP -->
+        <!-- Columna derecha: Solo Eficiente o Deficiente (sin porcentajes) y huella -->
         <div class="card">
           <div class="card-header">
-            <h2><i class="fas fa-chart-pie"></i> Estimación de huella y claridad</h2>
+            <h2><i class="fas fa-bolt"></i> Resultado y estimación de huella</h2>
             <span class="quality-pill pending" id="quality-badge">Sin evaluar</span>
           </div>
 
-          <div class="softmax-panel">
-            <div class="prob-row">
-              <span>Deficiente</span>
-              <div class="prob-bar-track"><div class="prob-bar-fill p0" id="prob-bar-0" style="width: 0%"></div></div>
-              <strong id="prob-val-0">0.0%</strong>
-            </div>
-            <div class="prob-row">
-              <span>Intermedio</span>
-              <div class="prob-bar-track"><div class="prob-bar-fill p1" id="prob-bar-1" style="width: 0%"></div></div>
-              <strong id="prob-val-1">0.0%</strong>
-            </div>
-            <div class="prob-row">
-              <span>Bueno</span>
-              <div class="prob-bar-track"><div class="prob-bar-fill p2" id="prob-bar-2" style="width: 0%"></div></div>
-              <strong id="prob-val-2">0.0%</strong>
-            </div>
+          <div class="binary-verdict-box" id="binary-verdict-box">
+            <span class="verdict-caption">Dictamen de redacción</span>
+            <strong class="verdict-label" id="binary-verdict-text">Sin evaluar</strong>
           </div>
 
           <div class="metrics-strip">
@@ -240,35 +252,30 @@
           </div>
 
           <div class="nn-output-summary">
-            <h3><i class="fas fa-lightbulb"></i> Diagnóstico del prompt y proyección</h3>
+            <h3><i class="fas fa-lightbulb"></i> Resumen de impacto estimado</h3>
             <p id="nn-direct-reading">Ejecuta el cálculo para ver el diagnóstico del prompt y la proyección de Eco-Prompt MX.</p>
           </div>
         </div>
 
       </div>
 
-      <!-- Gráfica de barras comparativa de consumo por IA (Bajo / Medio / Alto) -->
-      <div class="card mt-20">
-        <div class="card-header">
-          <h3><i class="fas fa-chart-bar"></i> Consumo energético por consulta según herramienta de IA (Bajo, Medio y Alto)</h3>
-          <span class="badge">Wh por consulta de texto</span>
+      <!-- Recomendación dinámica debajo de la calculadora -->
+      <div class="card mt-20 recommendation-card" id="prompt-recommendation-card">
+        <div class="recommendation-content">
+          <div class="recommendation-icon-wrap" id="recommendation-icon-wrap">
+            <i class="fas fa-check-circle" id="recommendation-icon"></i>
+          </div>
+          <div>
+            <span class="badge" id="recommendation-tag">Recomendación</span>
+            <h3 id="recommendation-title" class="mt-8">Evalúa un prompt para ver su recomendación</h3>
+            <p id="recommendation-text">Al evaluar tu consulta, aquí aparecerá una sugerencia directa según el resultado.</p>
+          </div>
         </div>
-
-        <div class="ia-tier-pills">
-          <span class="tier-pill tier-bajo"><strong>Consumo Bajo:</strong> Gemini (~0.24 Wh)</span>
-          <span class="tier-pill tier-medio"><strong>Consumo Medio:</strong> ChatGPT (~0.34 – 0.43 Wh)</span>
-          <span class="tier-pill tier-variable"><strong>Consumo Variable:</strong> Otros (~0.38 Wh)</span>
-          <span class="tier-pill tier-alto"><strong>Consumo Alto:</strong> Claude (~0.95 Wh)</span>
-        </div>
-
-        <div class="chart-container small-chart">
-          <canvas id="chart-ia-consumo-barras"></canvas>
-        </div>
-
-        <p class="chart-footnote">
-          Clasificación referencial por consulta de texto: Gemini (0.24 Wh, medición oficial Google), ChatGPT (0.34 Wh reportado por OpenAI / ~0.43 Wh en benchmark GPT-4o), Otros (0.38 Wh promedio de modelos alternativos) y Claude (0.95 Wh estimado en benchmark independiente para Claude 3.7 Sonnet).
-        </p>
+        <button type="button" class="btn-secondary" id="btn-go-estructura">
+          <i class="fas fa-layer-group"></i> Ir a Estructura de un prompt
+        </button>
       </div>
+
     </section>
 
     <!-- ============================================================== -->
@@ -277,7 +284,7 @@
     <section id="tab-estructura" class="tab-content">
       <div class="card mb-20">
         <div class="card-header">
-          <h2><i class="fas fa-layer-group"></i> Estructura de un buen prompt (Marco PEEM)</h2>
+          <h2><i class="fas fa-layer-group"></i> Estructura de un prompt</h2>
           <span class="badge">Guía visual por colores</span>
         </div>
         <p class="section-desc">
@@ -319,7 +326,7 @@
         <div class="card">
           <div class="card-header">
             <h3><i class="fas fa-check-circle"></i> Ejemplo de prompt eficiente (PEEM)</h3>
-            <span class="badge">Evaluado como Bueno por el MLP</span>
+            <span class="badge">Evaluado como Eficiente</span>
           </div>
           <p class="subrayado-render" id="ejemplo-peem-subrayado"></p>
           <button type="button" class="btn-secondary mt-16" id="btn-usar-peem-en-calc">
@@ -330,7 +337,7 @@
         <div class="card">
           <div class="card-header">
             <h3><i class="fas fa-exclamation-circle"></i> Ejemplo de prompt deficiente</h3>
-            <span class="badge">Evaluado como Deficiente por el MLP</span>
+            <span class="badge">Evaluado como Deficiente</span>
           </div>
           <p class="subrayado-render" id="ejemplo-deficiente-subrayado"></p>
           <button type="button" class="btn-secondary mt-16" id="btn-usar-deficiente-en-calc">
@@ -446,7 +453,7 @@ y_pred = np.argmax(model.predict(X_test_final, verbose=0), axis=1)</pre>
         </div>
         <div class="form-group">
           <label for="nn-reader-input">Prompt a inspeccionar</label>
-          <textarea id="nn-reader-input" rows="3" placeholder="Escribe un prompt para ver métricas y probabilidades..."></textarea>
+          <textarea id="nn-reader-input" rows="3" placeholder="Escribe un prompt para ver métricas y salida..."></textarea>
         </div>
         <button id="btn-read-nn" class="btn-primary" type="button">
           <i class="fas fa-play"></i> Inspeccionar prompt
@@ -458,7 +465,7 @@ y_pred = np.argmax(model.predict(X_test_final, verbose=0), axis=1)</pre>
     <!-- ============================================================== -->
     <!-- PESTAÑA 4 (MODO DESARROLLADOR): PROYECCIÓN COLECTIVA EDO       -->
     <!-- ============================================================== -->
-    <section id="tab-edo" class="tab-content">
+    <section id="tab-edo" class="tab-content dev-only-tab">
       <div class="card mb-20">
         <div class="card-header">
           <h2><i class="fas fa-square-root-alt"></i> Sistema acoplado de ecuaciones diferenciales ordinarias (EDO)</h2>
@@ -500,9 +507,9 @@ y_pred = np.argmax(model.predict(X_test_final, verbose=0), axis=1)</pre>
             </div>
 
             <div class="edo-scenarios-legend">
-              <span class="legend-tag esc1">1. Uso responsable y optimizado (r = 0.0035, q = 0.90, e = 0.24): 122.09 kg CO₂e · 278.74 kWh (36 meses)</span>
-              <span class="legend-tag esc2">2. Uso habitual (r = 0.0050, q = 1.29, e = 0.34): 378.90 kg CO₂e · 865.07 kWh (36 meses)</span>
-              <span class="legend-tag esc3">3. Crecimiento sin optimización (r = 0.0080, q = 2.20, e = 0.50): 872.17 kg CO₂e · 1,991.26 kWh (36 meses)</span>
+              <span class="legend-tag esc1">1. Uso responsable y optimizado (r = 0.0035, q = 0.90, e = 0.24): 122.09 kg CO₂e · 278.74 kWh · $1,059.21 MXN (36 meses)</span>
+              <span class="legend-tag esc2">2. Uso habitual (r = 0.0050, q = 1.29, e = 0.34): 378.90 kg CO₂e · 865.07 kWh · $3,287.27 MXN (36 meses)</span>
+              <span class="legend-tag esc3">3. Crecimiento sin optimización (r = 0.0080, q = 2.20, e = 0.50): 872.17 kg CO₂e · 1,991.26 kWh · $7,566.79 MXN (36 meses)</span>
             </div>
 
             <div class="edo-btn-row">
@@ -529,7 +536,7 @@ y_pred = np.argmax(model.predict(X_test_final, verbose=0), axis=1)</pre>
         </div>
       </div>
 
-      <div class="card">
+      <div class="card mb-20">
         <div class="card-header">
           <h3>Proyección numérica del sistema EDO (12, 24 y 36 meses)</h3>
           <span class="saving-badge" id="edo-reduction-badge">Reducción esc. 1 vs. esc. 3: -86.0%</span>
@@ -546,6 +553,77 @@ y_pred = np.argmax(model.predict(X_test_final, verbose=0), axis=1)</pre>
               </tr>
             </thead>
             <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Gráfica financiera (MXN) y tabla aparte del dinero reportado en el documento -->
+      <div class="card mb-20">
+        <div class="card-header">
+          <h3><i class="fas fa-coins"></i> Gráfica de costo eléctrico acumulado (MXN) por escenario</h3>
+          <span class="badge">Tarifa de referencia: $3.80 MXN / kWh</span>
+        </div>
+        <div class="chart-container small-chart">
+          <canvas id="chart-edo-money"></canvas>
+        </div>
+        <p class="chart-footnote">
+          Costo eléctrico calculado como Electricidad (kWh) × $3.80 MXN/kWh según la proyección de energía acumulada de cada escenario.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3><i class="fas fa-file-invoice-dollar"></i> Tabla financiera del documento (costos en MXN)</h3>
+          <span class="badge">Sección VII.I.C, VII.I.F y Tablas 3–4</span>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table" id="edo-money-table">
+            <thead>
+              <tr>
+                <th>Rubro / Escenario del documento</th>
+                <th>Periodo / Horizonte</th>
+                <th>Energía / Referencia</th>
+                <th>Costo estimado (MXN)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Escenario 1: Uso responsable y optimizado</strong></td>
+                <td>36 meses (proyección EDO)</td>
+                <td>278.74 kWh · 122.09 kg CO₂e</td>
+                <td><strong>$1,059.21 MXN</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Escenario 2: Uso habitual</strong></td>
+                <td>36 meses (proyección EDO)</td>
+                <td>865.07 kWh · 378.90 kg CO₂e</td>
+                <td><strong>$3,287.27 MXN</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Escenario 3: Crecimiento sin optimización</strong></td>
+                <td>36 meses (proyección EDO)</td>
+                <td>1,991.26 kWh · 872.17 kg CO₂e</td>
+                <td><strong>$7,566.79 MXN</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Muestra total (31 estudiantes) — Bajo / Promedio / Alto</strong></td>
+                <td>Anual (Tabla 3)</td>
+                <td>3.56 / 5.04 / 7.41 kWh</td>
+                <td><strong>$13.52 / $19.15 / $28.16 MXN</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Promedio individual por estudiante — Bajo / Promedio / Alto</strong></td>
+                <td>Anual (Tabla 4 y Tabla 8)</td>
+                <td>0.11 / 0.16 / 0.24 kWh</td>
+                <td><strong>$0.44 / $0.62 / $0.91 MXN</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Ejemplo simulación continua individual (3.5 días, 10 prompts, 2.5 reintentos)</strong></td>
+                <td>Anual (Sección VII.I.C.5)</td>
+                <td>2.1658 kWh · 0.9486 kg CO₂e</td>
+                <td><strong>$8.23 MXN</strong></td>
+              </tr>
+            </tbody>
           </table>
         </div>
       </div>
