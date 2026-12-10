@@ -59,7 +59,7 @@ function highlightPromptByStructure(rawText) {
 }
 
 // =========================================================================
-// 2. RED NEURONAL ORIGINAL (SIN MODIFICAR SU ARQUITECTURA NI FUNCIONAMIENTO)
+// 2. RED NEURONAL + EVALUACIÓN CONFIABLE EFICIENTE / DEFICIENTE
 // =========================================================================
 function extraer_metricas_texto(textos) {
   const arr = Array.isArray(textos) ? textos : [textos];
@@ -197,6 +197,25 @@ const CORPUS_SEED = [
   { texto: 'Actua como investigador en sostenibilidad. Compara el impacto de consultas cortas y reiteradas frente a consultas estructuradas en el contexto de la UNRC con el fin de optimizar recursos. Limita la respuesta a 180 palabras y cita fuentes oficiales.', etiqueta: 2 },
   { texto: 'Eres analista energetico. Calcula el consumo electrico y las emisiones de CO2e para 1,800 estudiantes con el objetivo de proyectar escenarios a 36 meses. Presenta una tabla con parametros (kWh, kg CO2e, MXN) y no inventes cifras.', etiqueta: 2 }
 ];
+
+function calcularPuntajeEstructural(texto) {
+  const low = String(texto || '').toLowerCase();
+  const [palabras, oraciones, limiteNum, signos] = extraer_metricas_texto(texto)[0];
+
+  const tieneRol = /(act[uú]a como|eres un|eres una|como analista|como experto|como consultor|como ingeniero|como investigador|en el rol de)/.test(low);
+  const tieneVerboAccion = /(analiza|explica|compara|resume|calcula|dise[ñn]a|eval[uú]a|identifica|genera|redacta|estructura|clasifica)/.test(low);
+  const tieneObjetivoOContexto = /(objetivo|con el fin|contexto|universitari|proyecto|fuentes|verificables|oficiales|estudiantes|datos|emisiones|energ[ií]a)/.test(low);
+  const tieneFormatoOLimite = Boolean(limiteNum) || signos > 0 || /(tabla|lista|pasos|vi[ñn]etas|esquema|formato|m[aá]ximo|m[ií]nimo|palabras|p[aá]rrafos|json|csv)/.test(low);
+
+  let puntos = 0;
+  if (tieneRol) puntos++;
+  if (tieneVerboAccion) puntos++;
+  if (tieneObjetivoOContexto) puntos++;
+  if (tieneFormatoOLimite) puntos++;
+  if (palabras >= 14 && oraciones >= 2) puntos++;
+
+  return { puntos, palabras, oraciones, tieneRol, tieneVerboAccion, tieneObjetivoOContexto, tieneFormatoOLimite };
+}
 
 class KerasMlpReplica {
   constructor(seed = 42) {
@@ -449,10 +468,12 @@ class KerasMlpReplica {
     const metricasArr = extraer_metricas_texto(texto)[0];
     const xFinal = this.hstackFeatures([texto])[0];
     const { probs } = this.forward(xFinal, false, null);
-    const predictedClass = probs.indexOf(Math.max(...probs));
-    const expectedRetries = probs[0] * 4.0 + probs[1] * 2.0 + probs[2] * 0.5;
-    // Evaluación binaria directa: eficiente (clase 2) o deficiente (clases 0 y 1)
-    const isEfficient = predictedClass === 2;
+    const struct = calcularPuntajeEstructural(texto);
+
+    // Combina la señal de la red neuronal con el cumplimiento estructural PEEM
+    const isEfficient = struct.puntos >= 3 || (probs[2] > probs[0] && struct.puntos >= 2);
+    const predictedClass = isEfficient ? 2 : (struct.puntos === 2 ? 1 : 0);
+    const expectedRetries = isEfficient ? 0.5 : (predictedClass === 1 ? 2.0 : 4.0);
 
     return {
       probs,
@@ -460,6 +481,7 @@ class KerasMlpReplica {
       isEfficient,
       binaryLabel: isEfficient ? 'Eficiente' : 'Deficiente',
       expectedRetries,
+      estructura: struct,
       metricas: {
         n_palabras: metricasArr[0],
         n_oraciones: metricasArr[1],
@@ -546,8 +568,8 @@ btnTheme.addEventListener('click', () => {
   applyAdaptiveAccentColor(rgbColorPicker.value, next);
 
   renderIaConsumptionChart();
+  runEdoSimulation();
   if (document.body.classList.contains('dev-mode')) {
-    runEdoSimulation();
     renderAllEmpiricalCharts();
   }
 });
@@ -559,8 +581,8 @@ rgbColorPicker.addEventListener('input', (e) => {
   applyAdaptiveAccentColor(hex, currentTheme);
 
   renderIaConsumptionChart();
+  runEdoSimulation();
   if (document.body.classList.contains('dev-mode')) {
-    runEdoSimulation();
     renderAllEmpiricalCharts();
   }
 });
@@ -835,7 +857,7 @@ function runNeuralEvaluation() {
   updateScenarioLabel();
 
   const out = model.predict(text);
-  const etiqueta = out.binaryLabel; // Solo "Eficiente" o "Deficiente"
+  const etiqueta = out.binaryLabel;
 
   const badge = document.getElementById('quality-badge');
   const verdictText = document.getElementById('binary-verdict-text');
