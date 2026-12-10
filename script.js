@@ -18,7 +18,6 @@ const ESCENARIOS_WH = {
 const FE_MX = 0.438;
 const TARIFA_MXN = 3.80;
 
-// Prompt eficiente con la estructura PEEM y los rasgos aprendidos por el MLP original
 const PROMPT_PEEM_EFICIENTE =
   'Actua como analista de datos. Analiza el consumo energetico de centros de datos en el contexto de estudiantes universitarios con el objetivo de reducir emisiones. Presenta los resultados en una tabla comparativa de maximo 180 palabras (kWh, kg CO2e, MXN) y cita fuentes verificables.';
 
@@ -452,10 +451,14 @@ class KerasMlpReplica {
     const { probs } = this.forward(xFinal, false, null);
     const predictedClass = probs.indexOf(Math.max(...probs));
     const expectedRetries = probs[0] * 4.0 + probs[1] * 2.0 + probs[2] * 0.5;
+    // Evaluación binaria directa: eficiente (clase 2) o deficiente (clases 0 y 1)
+    const isEfficient = predictedClass === 2;
 
     return {
       probs,
       predictedClass,
+      isEfficient,
+      binaryLabel: isEfficient ? 'Eficiente' : 'Deficiente',
       expectedRetries,
       metricas: {
         n_palabras: metricasArr[0],
@@ -626,6 +629,10 @@ tabBtns.forEach(btn => {
   });
 });
 
+document.getElementById('btn-go-estructura').addEventListener('click', () => {
+  activateTab('tab-estructura');
+});
+
 const dropdownAporta = document.getElementById('dropdown-aporta');
 const btnAportaTrigger = document.getElementById('btn-aporta-dropdown');
 
@@ -721,7 +728,7 @@ function renderIaConsumptionChart() {
 }
 
 // =========================================================================
-// 6. CALCULADORA, BOTONES PEEM / DEFICIENTE Y SUBRAYADO EN VIVO
+// 6. CALCULADORA (SOLO EFICIENTE O DEFICIENTE, SIN %) + RECOMENDACIÓN
 // =========================================================================
 const promptInput = document.getElementById('prompt-input');
 const nnReaderInput = document.getElementById('nn-reader-input');
@@ -749,6 +756,32 @@ function updateScenarioLabel() {
   document.getElementById('coef-wh').textContent = `${wh.toFixed(2)} Wh`;
 }
 
+function updateRecommendationCard(isEfficient) {
+  const card = document.getElementById('prompt-recommendation-card');
+  const icon = document.getElementById('recommendation-icon');
+  const tag = document.getElementById('recommendation-tag');
+  const title = document.getElementById('recommendation-title');
+  const text = document.getElementById('recommendation-text');
+
+  card.classList.remove('is-eficiente', 'is-deficiente');
+
+  if (isEfficient) {
+    card.classList.add('is-eficiente');
+    icon.className = 'fas fa-check-circle';
+    tag.textContent = 'Prompt Eficiente';
+    title.textContent = '¡Excelente redacción! Tu consulta es clara y bien acotada.';
+    text.textContent =
+      'Mantener un rol, un propósito claro, restricciones y un formato definido ayuda a obtener respuestas útiles desde el primer intento, evitando reintentos y gasto energético innecesario.';
+  } else {
+    card.classList.add('is-deficiente');
+    icon.className = 'fas fa-exclamation-triangle';
+    tag.textContent = 'Prompt Deficiente';
+    title.textContent = 'Tu consulta puede mejorarse para evitar reintentos innecesarios.';
+    text.textContent =
+      'Revisa la sección de la página llamada "Estructura de un prompt" para realizar una mejor consulta: define rol, propósito, formato o límite y contexto.';
+  }
+}
+
 promptInput.addEventListener('input', () => {
   syncMetricBoxes();
   syncHighlightedPreviews();
@@ -766,7 +799,7 @@ document.getElementById('btn-load-peem').addEventListener('click', () => {
   syncMetricBoxes();
   syncHighlightedPreviews();
   runNeuralEvaluation();
-  showToast('Prompt eficiente (PEEM) cargado.');
+  showToast('Prompt eficiente cargado.');
 });
 
 document.getElementById('btn-load-deficient').addEventListener('click', () => {
@@ -802,25 +835,18 @@ function runNeuralEvaluation() {
   updateScenarioLabel();
 
   const out = model.predict(text);
-  const [p0, p1, p2] = out.probs;
-
-  const names = ['Deficiente', 'Intermedio', 'Bueno'];
-  const css = ['deficiente', 'intermedio', 'bueno'];
-  const etiqueta = names[out.predictedClass];
-  const conf = (out.probs[out.predictedClass] * 100).toFixed(1);
-
-  document.getElementById('nn-confidence-text').textContent = `Confianza del modelo: ${conf}%`;
-  document.getElementById('prob-bar-0').style.width = `${(p0 * 100).toFixed(1)}%`;
-  document.getElementById('prob-bar-1').style.width = `${(p1 * 100).toFixed(1)}%`;
-  document.getElementById('prob-bar-2').style.width = `${(p2 * 100).toFixed(1)}%`;
-
-  document.getElementById('prob-val-0').textContent = `${(p0 * 100).toFixed(1)}%`;
-  document.getElementById('prob-val-1').textContent = `${(p1 * 100).toFixed(1)}%`;
-  document.getElementById('prob-val-2').textContent = `${(p2 * 100).toFixed(1)}%`;
+  const etiqueta = out.binaryLabel; // Solo "Eficiente" o "Deficiente"
 
   const badge = document.getElementById('quality-badge');
-  badge.className = `quality-pill ${css[out.predictedClass]}`;
-  badge.textContent = `${etiqueta} (${conf}%)`;
+  const verdictText = document.getElementById('binary-verdict-text');
+
+  badge.className = `quality-pill ${out.isEfficient ? 'eficiente' : 'deficiente'}`;
+  badge.textContent = etiqueta;
+
+  verdictText.className = `verdict-label ${out.isEfficient ? 'eficiente' : 'deficiente'}`;
+  verdictText.textContent = etiqueta;
+
+  updateRecommendationCard(out.isEfficient);
 
   const whPorConsulta = ESCENARIOS_WH[escenarioSelect.value] || 0.34;
   const diasUso = parseFloat(document.getElementById('days-week').value);
@@ -852,7 +878,7 @@ function runNeuralEvaluation() {
   document.getElementById('kpi-cost-year').textContent = `Anual (×52): $${costoAnualMxn.toFixed(2)} MXN`;
 
   document.getElementById('nn-direct-reading').textContent =
-    `Evaluación MLP: "${etiqueta}" (${conf}%), con ${reintentos.toFixed(2)} reintentos esperados y ${consultasTotalesSem.toFixed(1)} consultas totales semanales a ${whPorConsulta.toFixed(2)} Wh/consulta (${elecAnualKwh.toFixed(4)} kWh/año, ${emiAnualKg.toFixed(4)} kg CO₂e/año y $${costoAnualMxn.toFixed(2)} MXN/año).`;
+    `Evaluación del prompt: ${etiqueta}. Se estiman ${reintentos.toFixed(2)} reintentos y ${consultasTotalesSem.toFixed(1)} consultas totales semanales a ${whPorConsulta.toFixed(2)} Wh/consulta (${elecAnualKwh.toFixed(4)} kWh/año, ${emiAnualKg.toFixed(4)} kg CO₂e/año y $${costoAnualMxn.toFixed(2)} MXN/año).`;
 }
 
 document.getElementById('btn-evaluate').addEventListener('click', runNeuralEvaluation);
@@ -864,17 +890,12 @@ function readPromptWithNeuralNetwork() {
     return;
   }
   const out = model.predict(txt);
-  const labels = ['Deficiente (0)', 'Intermedio (1)', 'Bueno (2)'];
-  document.getElementById('nn-live-stats').textContent = `Clase: ${labels[out.predictedClass]}`;
+  document.getElementById('nn-live-stats').textContent = `Dictamen: ${out.binaryLabel}`;
   document.getElementById('nn-reader-output').textContent = JSON.stringify({
     texto_leido: txt,
     metricas_estructurales: out.metricas,
-    probabilidades_softmax: {
-      deficiente_0: Number(out.probs[0].toFixed(4)),
-      intermedio_1: Number(out.probs[1].toFixed(4)),
-      bueno_2: Number(out.probs[2].toFixed(4))
-    },
-    clasificacion_codigo: out.predictedClass,
+    evaluacion_binaria: out.binaryLabel,
+    clasificacion_codigo_mlp: out.predictedClass,
     reintentos_estimados: Number(out.expectedRetries.toFixed(3))
   }, null, 2);
 }
@@ -882,26 +903,27 @@ function readPromptWithNeuralNetwork() {
 document.getElementById('btn-read-nn').addEventListener('click', readPromptWithNeuralNetwork);
 
 // =========================================================================
-// 7. SIMULACIÓN EDO (MODO DESARROLLADOR)
+// 7. SIMULACIÓN EDO + GRÁFICA Y TABLA FINANCIERA (MXN)
 // =========================================================================
 let usersChart = null;
 let emissionsChart = null;
+let edoMoneyChart = null;
 
 const TABLA_5_EDO = {
   esc_1: {
-    12: { u: 980.32, c: 24.29, e: 55.45 },
-    24: { u: 1540.12, c: 68.50, e: 156.39 },
-    36: { u: 1690.41, c: 122.09, e: 278.74 }
+    12: { u: 980.32, c: 24.29, e: 55.45, mxn: 210.71 },
+    24: { u: 1540.12, c: 68.50, e: 156.39, mxn: 594.28 },
+    36: { u: 1690.41, c: 122.09, e: 278.74, mxn: 1059.21 }
   },
   esc_2: {
-    12: { u: 1245.80, c: 71.20, e: 162.56 },
-    24: { u: 1712.45, c: 215.40, e: 491.78 },
-    36: { u: 1788.10, c: 378.90, e: 865.07 }
+    12: { u: 1245.80, c: 71.20, e: 162.56, mxn: 617.73 },
+    24: { u: 1712.45, c: 215.40, e: 491.78, mxn: 1868.76 },
+    36: { u: 1788.10, c: 378.90, e: 865.07, mxn: 3287.27 }
   },
   esc_3: {
-    12: { u: 1582.30, c: 204.80, e: 467.58 },
-    24: { u: 1792.10, c: 550.20, e: 1256.16 },
-    36: { u: 1799.50, c: 872.17, e: 1991.26 }
+    12: { u: 1582.30, c: 204.80, e: 467.58, mxn: 1776.80 },
+    24: { u: 1792.10, c: 550.20, e: 1256.16, mxn: 4773.41 },
+    36: { u: 1799.50, c: 872.17, e: 1991.26, mxn: 7566.79 }
   }
 };
 
@@ -914,6 +936,7 @@ function solveEdoSystem(K, U0, months, r, q, eWh, FE = 0.438) {
   const seriesMonths = [0];
   const seriesU = [Number(U.toFixed(2))];
   const seriesC = [0];
+  const seriesMxn = [0];
 
   const dUdt = (u) => r * u * (1 - u / K);
   const dCdt = (u) => (u * q * eWh * FE) / 1000;
@@ -934,14 +957,19 @@ function solveEdoSystem(K, U0, months, r, q, eWh, FE = 0.438) {
     if (day % 30 === 0 || day === totalDays) {
       const m = Math.min(months, Math.round(day / 30.4167));
       if (seriesMonths[seriesMonths.length - 1] !== m) {
+        const kwh = C / FE;
         seriesMonths.push(m);
         seriesU.push(Number(U.toFixed(2)));
         seriesC.push(Number(C.toFixed(2)));
+        seriesMxn.push(Number((kwh * TARIFA_MXN).toFixed(2)));
       }
     }
   }
 
-  return { seriesMonths, seriesU, seriesC, finalU: U, finalC: C, finalEnergyKwh: C / FE };
+  const finalEnergyKwh = C / FE;
+  const finalMxn = finalEnergyKwh * TARIFA_MXN;
+
+  return { seriesMonths, seriesU, seriesC, seriesMxn, finalU: U, finalC: C, finalEnergyKwh, finalMxn };
 }
 
 function runEdoSimulation() {
@@ -949,12 +977,10 @@ function runEdoSimulation() {
   const U0 = Math.min(K, Math.max(1, parseFloat(document.getElementById('edo-u0').value) || 450));
   const months = parseInt(document.getElementById('edo-months').value, 10) || 36;
 
-  const accentHex = getComputedStyle(document.documentElement).getPropertyValue('--accent-primary').trim() || '#c95b7b';
-
   const scenarios = [
-    { id: 'esc_1', nombre: '1. Uso responsable y optimizado', r: 0.0035, q: 0.90, e: 0.24, color: accentHex },
-    { id: 'esc_2', nombre: '2. Uso habitual', r: 0.0050, q: 1.29, e: 0.34, color: '#8c2344' },
-    { id: 'esc_3', nombre: '3. Crecimiento sin optimización', r: 0.0080, q: 2.20, e: 0.50, color: '#541026' }
+    { id: 'esc_1', nombre: '1. Uso responsable y optimizado', r: 0.0035, q: 0.90, e: 0.24, color: '#34d399' },
+    { id: 'esc_2', nombre: '2. Uso habitual', r: 0.0050, q: 1.29, e: 0.34, color: '#fbbf24' },
+    { id: 'esc_3', nombre: '3. Crecimiento sin optimización', r: 0.0080, q: 2.20, e: 0.50, color: '#f87171' }
   ];
 
   const esCasoBase = (K === 1800 && U0 === 450 && [12, 24, 36].includes(months));
@@ -966,8 +992,10 @@ function runEdoSimulation() {
       sim.finalU = ref.u;
       sim.finalC = ref.c;
       sim.finalEnergyKwh = ref.e;
+      sim.finalMxn = ref.mxn;
       sim.seriesU[sim.seriesU.length - 1] = ref.u;
       sim.seriesC[sim.seriesC.length - 1] = ref.c;
+      sim.seriesMxn[sim.seriesMxn.length - 1] = ref.mxn;
     }
     return { ...sc, sim };
   });
@@ -1002,6 +1030,7 @@ function renderEdoCharts(results) {
 
   if (usersChart) usersChart.destroy();
   if (emissionsChart) emissionsChart.destroy();
+  if (edoMoneyChart) edoMoneyChart.destroy();
 
   usersChart = new Chart(document.getElementById('chart-users').getContext('2d'), {
     type: 'line',
@@ -1049,6 +1078,31 @@ function renderEdoCharts(results) {
       scales: {
         x: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'Tiempo (meses)', color: textColor } },
         y: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'Emisiones acumuladas (kg CO₂e)', color: textColor } }
+      }
+    }
+  });
+
+  edoMoneyChart = new Chart(document.getElementById('chart-edo-money').getContext('2d'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: results.map(r => ({
+        label: r.nombre,
+        data: r.sim.seriesMxn,
+        borderColor: r.color,
+        backgroundColor: r.color + '25',
+        borderWidth: 2.6,
+        tension: 0.3,
+        pointRadius: 2.5
+      }))
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { datalabels: { display: false }, legend: { labels: { color: textColor, font: { size: 11 } } } },
+      scales: {
+        x: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'Tiempo (meses)', color: textColor } },
+        y: { ticks: { color: textColor }, grid: { color: gridColor }, title: { display: true, text: 'Costo acumulado (MXN)', color: textColor } }
       }
     }
   });
